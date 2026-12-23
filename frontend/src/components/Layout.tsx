@@ -357,11 +357,12 @@ export function Layout() {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar (on mobile it slides in from the right, the side the
+          bottom bar's "More" button sits on; on lg+ it is the static left rail) */}
       <aside
         className={classNames(
-          'fixed inset-y-0 left-0 z-40 w-60 border-r border-white/[0.09] bg-[#000000] transition-[transform,width] duration-180 ease-out lg:static lg:z-auto lg:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          'fixed inset-y-0 right-0 z-40 w-60 border-l border-white/[0.09] bg-[#000000] transition-[transform,width] duration-180 ease-out lg:left-0 lg:right-auto lg:static lg:z-auto lg:translate-x-0 lg:border-l-0 lg:border-r',
+          mobileOpen ? 'translate-x-0' : 'translate-x-full',
           collapsed ? 'lg:w-16' : 'lg:w-60',
         )}
       >
@@ -426,10 +427,10 @@ export function Layout() {
             category. Swipe left/right on the bar to slide to the next/
             previous category's sections (animated); "More" stays pinned
             on the right and opens the full drawer (same sidebar as
-            desktop) so every feature stays reachable. Hidden on
-            full-height pages (Terminal/Files) whose own header keeps
-            the drawer button. */}
-        {!isFullHeight && (
+            desktop) so every feature stays reachable. Also shown on
+            full-height pages (Terminal/Files) — the flex column gives
+            their content (flex-1 main) the remaining height. */}
+        <>
           <nav
             aria-label={`Primary — ${barGroup.label}`}
             className="z-20 shrink-0 border-t border-white/[0.09] bg-[#000000] [padding-bottom:env(safe-area-inset-bottom)] lg:hidden"
@@ -485,7 +486,7 @@ export function Layout() {
               </button>
             </div>
           </nav>
-        )}
+        </>
       </div>
 
       <PowerModal open={powerOpen} onClose={() => setPowerOpen(false)} />

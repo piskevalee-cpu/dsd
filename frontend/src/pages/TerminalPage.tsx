@@ -183,6 +183,33 @@ export function TerminalPage() {
   const activeTarget = targets.find((t) => t.key === activeKey);
   const activeStatus = activeTarget ? statuses[activeTarget.sessionId] ?? 'connecting' : 'connecting';
 
+  // Soft-keyboard inset: how much of the layout viewport the visual
+  // viewport leaves uncovered at the bottom (iOS Safari keeps the layout
+  // viewport full-size and overlays the keyboard, so innerHeight minus
+  // visualViewport.height is the keyboard height there; on browsers that
+  // shrink the layout viewport instead this stays ~0 and the in-flow bar
+  // is already above the keyboard).
+  const [kbInset, setKbInset] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const inset = Math.round(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+      // Lift by the keyboard height PLUS the Layout bottom bar's height
+      // (the bar sits below the virtual keys in-flow), so the keys land
+      // flush on top of the keyboard.
+      const navH = document.querySelector('nav[aria-label^="Primary"]')?.getBoundingClientRect().height ?? 0;
+      setKbInset(inset > 60 ? inset + Math.round(navH) : 0);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#000000]">
       {/* Minimal single tab bar */}
@@ -326,11 +353,15 @@ export function TerminalPage() {
         ))}
       </div>
 
-      {/* Mobile / touch virtual key bar (Ctrl, Alt, Esc, Tab, Arrows, symbols) */}
+      {/* Mobile / touch virtual key bar (Ctrl, Alt, Esc, Tab, Arrows, symbols).
+          When the soft keyboard is up it rides directly above it
+          (translateY by the keyboard inset); the black canvas shows
+          through where the bar vacated. */}
       <div
         role="toolbar"
         aria-label="Terminal virtual keys"
-        className="grid grid-cols-9 shrink-0 items-center gap-1 overflow-hidden border-t border-white/[0.12] bg-[#0a0a0a] px-2 py-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] sm:flex sm:flex-wrap sm:overflow-x-auto sm:overflow-y-hidden lg:hidden"
+        style={kbInset > 0 ? { transform: `translateY(-${kbInset}px)` } : undefined}
+        className="relative z-40 grid grid-cols-9 shrink-0 items-center gap-1 overflow-hidden border-t border-white/[0.12] bg-[#0a0a0a] px-2 py-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] sm:flex sm:flex-wrap sm:overflow-x-auto sm:overflow-y-hidden lg:hidden"
       >
         <VirtualKey label="Esc" onPress={() => sendVirtualKey('\x1b', true)} />
         <VirtualKey label="Tab" onPress={() => sendVirtualKey('\t', true)} />
