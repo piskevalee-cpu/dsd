@@ -319,7 +319,7 @@ export function OverviewPage() {
 
       {/* Tailscale onboarding banner */}
       {showTailscaleBanner && tailscale && (
-        <section className="card p-4 sm:p-5">
+        <section className="card hidden p-4 sm:p-5 lg:block">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <TailscaleIcon className="size-6 shrink-0 text-[#d4d4d4]" />

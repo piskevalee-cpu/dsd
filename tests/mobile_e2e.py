@@ -100,7 +100,9 @@ def check_tailscale_visibility(pg, label):
     with pg.expect_request("**/api/tailscale/status"):
         toggle.click()
     pg.goto(BASE + "/")
-    pg.get_by_text("Tailscale not installed", exact=True).wait_for()
+    # The install banner is desktop-only (hidden on phones), so only
+    # require it to be attached to the DOM, not visible.
+    pg.get_by_text("Tailscale not installed", exact=True).wait_for(state="attached")
     check(f"{label} Tailscale restored", nav.count() == 1 and stats.get_by_text("Tailnet peers").is_visible())
     with pg.expect_request("**/api/tailscale/status"):
         pg.clock.fast_forward(16000)
@@ -200,6 +202,32 @@ def main():
                 marker = pg.evaluate("window.__ptr_marker")
                 check("iphone390 pull-to-refresh reloads page", marker is None, f"marker={marker}")
                 pg.screenshot(path=os.path.join(SHOTS, "iphone390-after-pull-refresh.png"))
+
+                # --- Bottom bar swipe: left drag slides to the next category,
+                #     More stays pinned; banner is desktop-only on phones
+                check("iphone390 Tailscale install banner hidden on phone",
+                      not pg.get_by_text("Tailscale not installed", exact=True).is_visible())
+                check("iphone390 bottom bar starts on Monitor",
+                      pg.get_by_role("navigation", name="Primary — Monitor").is_visible())
+                touch("touchStart", 300, 816)
+                for x in (250, 200, 150, 100, 60):
+                    touch("touchMove", x, 816)
+                    pg.wait_for_timeout(40)
+                touch("touchEnd", 60, 816)
+                pg.wait_for_timeout(600)
+                system_bar = pg.get_by_role("navigation", name="Primary — System")
+                check("iphone390 swipe left slides bottom bar to System",
+                      system_bar.get_by_role("link", name="Terminal").is_visible())
+                check("iphone390 More stays pinned after swipe",
+                      pg.get_by_role("button", name="More navigation").is_visible())
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-bottomnav-system.png"))
+                system_bar.get_by_role("link", name="Alerts").tap()
+                pg.wait_for_timeout(1200)
+                check("iphone390 swiped bar item tap reaches /alerts", pg.url.rstrip("/").endswith("/alerts"), pg.url)
+                pg.tap('[aria-label="Open navigation"]')
+                pg.wait_for_timeout(500)
+                pg.tap("text=Overview")
+                pg.wait_for_timeout(1200)
 
                 # --- "More" tab opens the full drawer; every route stays reachable
                 pg.get_by_role("button", name="More navigation").tap()

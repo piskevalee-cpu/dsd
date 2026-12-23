@@ -437,6 +437,44 @@
   .collapsible-inner {
     overflow: hidden;
   }
+
+  /* Bottom tab bar category switch (swipe left/right on mobile) */
+  @keyframes bar-next {
+    from {
+      opacity: 0;
+      transform: translateX(28px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes bar-prev {
+    from {
+      opacity: 0;
+      transform: translateX(-28px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .animate-bar-next {
+    animation: bar-next 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .animate-bar-prev {
+    animation: bar-prev 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-bar-next,
+    .animate-bar-prev {
+      animation: none;
+    }
+  }
 }
 
 .xterm {

@@ -66,11 +66,35 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-const MOBILE_TABS: NavItem[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/containers', label: 'Containers', icon: Boxes },
-  { to: '/appstore', label: 'Docker Hub', icon: DockerIcon },
-  { to: '/updates', label: 'Updates', icon: RefreshCw },
+/** Bottom-bar categories, in sidebar-group order. Swiping the bar left/right
+ *  slides to the next/previous group's sections; "More" always stays pinned. */
+const BAR_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Monitor',
+    items: [
+      { to: '/', label: 'Overview', icon: LayoutDashboard },
+      { to: '/containers', label: 'Containers', icon: Boxes },
+      { to: '/appstore', label: 'Docker Hub', icon: DockerIcon },
+      { to: '/updates', label: 'Updates', icon: RefreshCw },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      { to: '/tailscale', label: 'Tailscale', icon: TailscaleIcon },
+      { to: '/infrastructure', label: 'Infra', icon: Server },
+      { to: '/files', label: 'Files', icon: FolderOpen },
+      { to: '/terminal', label: 'Terminal', icon: SquareTerminal },
+      { to: '/alerts', label: 'Alerts', icon: BellRing },
+    ],
+  },
+  {
+    label: 'Admin',
+    items: [
+      { to: '/users', label: 'Services', icon: Users },
+      { to: '/settings', label: 'Settings', icon: Settings2 },
+    ],
+  },
 ];
 
 function HeaderHostStatus() {
@@ -104,12 +128,42 @@ export function Layout() {
   const [powerOpen, setPowerOpen] = useState(false);
   const [pullOffset, setPullOffset] = useState(0);
   const pullStartY = useRef<number | null>(null);
+  const [barCategory, setBarCategory] = useState(0);
+  const [barDir, setBarDir] = useState<'next' | 'prev'>('next');
+  const barTouchStart = useRef<{ x: number; y: number } | null>(null);
+  const barSwiped = useRef(false);
 
   useEffect(() => {
     setMobileOpen(false);
     setPullOffset(0);
     pullStartY.current = null;
   }, [location.pathname]);
+
+  // Keep the bottom bar on the category that owns the current route
+  // (a manual swipe only holds until the next navigation).
+  useEffect(() => {
+    const idx = BAR_GROUPS.findIndex((g) => g.items.some((i) => i.to === location.pathname));
+    if (idx >= 0) setBarCategory(idx);
+  }, [location.pathname]);
+
+  const barGroup = BAR_GROUPS[barCategory];
+  const barItems = barGroup.items.filter((i) => showTailscale || i.to !== '/tailscale');
+
+  const onBarTouchStart = (e: ReactTouchEvent<HTMLElement>) => {
+    barTouchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+  const onBarTouchEnd = (e: ReactTouchEvent<HTMLElement>) => {
+    const start = barTouchStart.current;
+    barTouchStart.current = null;
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    barSwiped.current = true; // suppress the tap/click that follows the drag
+    const next = dx < 0;
+    setBarDir(next ? 'next' : 'prev');
+    setBarCategory((c) => (c + (next ? 1 : -1) + BAR_GROUPS.length) % BAR_GROUPS.length);
+  };
 
   // Pull-to-refresh on the page scroll area: dragging down while already at
   // the top past the threshold reloads the page (all data refetches). Touch
@@ -365,42 +419,63 @@ export function Layout() {
           </main>
         )}
 
-        {/* Mobile bottom tab bar: primary destinations one tap away; "More"
-            opens the full drawer (same sidebar as desktop) so every feature
-            stays reachable. Hidden on full-height pages (Terminal/Files)
-            whose own header keeps the drawer button. */}
+        {/* Mobile bottom tab bar: destinations one tap away, grouped by
+            category. Swipe left/right on the bar to slide to the next/
+            previous category's sections (animated); "More" stays pinned
+            on the right and opens the full drawer (same sidebar as
+            desktop) so every feature stays reachable. Hidden on
+            full-height pages (Terminal/Files) whose own header keeps
+            the drawer button. */}
         {!isFullHeight && (
           <nav
-            aria-label="Primary"
+            aria-label={`Primary — ${barGroup.label}`}
             className="z-20 shrink-0 border-t border-white/[0.09] bg-[#000000] [padding-bottom:env(safe-area-inset-bottom)] lg:hidden"
           >
-            <div className="grid grid-cols-5">
-              {MOBILE_TABS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.to === '/'}
-                    className={({ isActive }) =>
-                      classNames(
-                        'flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight',
-                        isActive
-                          ? 'bg-[#1a1a1a] font-semibold text-[#ffffff]'
-                          : 'font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]',
-                      )
-                    }
-                  >
-                    <Icon className="size-5 shrink-0" />
-                    <span className="max-w-full truncate">{item.label}</span>
-                  </NavLink>
-                );
-              })}
+            <div className="flex">
+              <div
+                className="min-w-0 flex-1 overflow-hidden"
+                onTouchStart={onBarTouchStart}
+                onTouchEnd={onBarTouchEnd}
+                onClickCapture={(e) => {
+                  if (barSwiped.current) {
+                    barSwiped.current = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
+              >
+                <div
+                  key={barCategory}
+                  className={classNames('flex', barDir === 'next' ? 'animate-bar-next' : 'animate-bar-prev')}
+                >
+                  {barItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.to === '/'}
+                        className={({ isActive }) =>
+                          classNames(
+                            'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight',
+                            isActive
+                              ? 'bg-[#1a1a1a] font-semibold text-[#ffffff]'
+                              : 'font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]',
+                          )
+                        }
+                      >
+                        <Icon className="size-5 shrink-0" />
+                        <span className="max-w-full truncate">{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="More navigation"
-                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]"
+                className="flex min-h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-white/[0.09] px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]"
               >
                 <Menu className="size-5 shrink-0" />
                 More
