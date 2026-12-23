@@ -550,14 +550,16 @@ export function AppStorePage() {
                 setImportModalOpen(true);
               }}
             >
-              From GitHub / URL
+              <span className="sm:hidden">Import</span>
+              <span className="max-sm:hidden">From GitHub / URL</span>
             </Button>
-            <Button variant="secondary" size="sm" icon={Plus} onClick={openCustomImage}>
-              Custom image
+            <Button variant="secondary" size="sm" icon={Plus} onClick={openCustomImage} aria-label="Custom image">
+              <span className="sm:hidden">Custom</span>
+              <span className="max-sm:hidden">Custom image</span>
             </Button>
             {tab === 'hub' && (
-              <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={() => void fetchHub(true)}>
-                Refresh
+              <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={() => void fetchHub(true)} aria-label="Refresh Docker Hub results">
+                <span className="max-sm:hidden">Refresh</span>
               </Button>
             )}
           </div>
@@ -685,7 +687,7 @@ export function AppStorePage() {
                   type="button"
                   onClick={() => setFiltersOpen((v) => !v)}
                   aria-expanded={filtersOpen}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-white/[0.08] bg-[#0a0a0a] px-3 text-xs font-medium text-[#b3b3b3] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.05] hover:text-[#ffffff] lg:hidden"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-white/[0.08] bg-[#0a0a0a] px-3 text-xs font-medium text-[#b3b3b3] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.05] hover:text-[#ffffff] md:hidden"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters
@@ -703,7 +705,7 @@ export function AppStorePage() {
                   }}
                   className={classNames(
                     'inline-flex h-8 items-center gap-1.5 border px-3 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
-                    filtersOpen ? '' : 'max-lg:hidden',
+                    filtersOpen ? '' : 'max-md:hidden',
                     officialOnly
                       ? 'border-white/[0.18] bg-[#1a1a1a] text-[#93c5fd]'
                       : 'border-white/[0.08] bg-[#0a0a0a] text-[#b3b3b3] hover:bg-white/[0.05] hover:text-[#ffffff]',
@@ -720,7 +722,7 @@ export function AppStorePage() {
                   }}
                   className={classNames(
                     'inline-flex h-8 items-center gap-1.5 border px-3 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
-                    filtersOpen ? '' : 'max-lg:hidden',
+                    filtersOpen ? '' : 'max-md:hidden',
                     verifiedOnly
                       ? 'border-white/[0.18] bg-[#1a1a1a] text-[#93c5fd]'
                       : 'border-white/[0.08] bg-[#0a0a0a] text-[#b3b3b3] hover:bg-white/[0.05] hover:text-[#ffffff]',
@@ -735,7 +737,7 @@ export function AppStorePage() {
             {/* Categories: one swipeable row on phones instead of 3 wrapped rows */}
             <div
               className={classNames(
-                'no-scrollbar items-center gap-1.5 overflow-x-auto max-lg:flex-nowrap lg:flex lg:flex-wrap',
+                'no-scrollbar items-center gap-1.5 overflow-x-auto max-md:flex-nowrap md:flex md:flex-wrap',
                 filtersOpen ? 'flex' : 'hidden',
               )}
             >

@@ -498,9 +498,9 @@ function ContainersTab({
             className="shrink-0 self-start xl:self-auto"
           />
 
-          <div className="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto pb-px max-lg:flex-nowrap lg:flex-wrap [&>*]:shrink-0">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
             <select
-              className="input h-8 w-auto min-w-[126px] text-xs"
+              className="input h-8 w-auto min-w-[126px] flex-1 text-xs lg:flex-none"
               value={ownerFilter}
               onChange={(e) => setOwnerFilter(e.target.value)}
               aria-label="Filter by Linux owner"
@@ -513,7 +513,7 @@ function ContainersTab({
               ))}
             </select>
             <select
-              className="input h-8 w-auto min-w-32 text-xs"
+              className="input h-8 w-auto min-w-32 flex-1 text-xs lg:flex-none"
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value as 'all' | 'running' | 'stopped' | 'unhealthy')}
               aria-label="Filter by state"
@@ -524,7 +524,7 @@ function ContainersTab({
               <option value="unhealthy">Unhealthy{counts.unhealthy > 0 ? ` (${counts.unhealthy})` : ''}</option>
             </select>
             <select
-              className="input h-8 w-auto min-w-[122px] text-xs"
+              className="input h-8 w-auto min-w-[122px] flex-1 text-xs lg:flex-none"
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as 'name' | 'state' | 'cpu' | 'mem' | 'created')}
               aria-label="Sort containers"
@@ -535,7 +535,7 @@ function ContainersTab({
               <option value="mem">Sort: Memory</option>
               <option value="created">Sort: Newest</option>
             </select>
-            <div className="relative min-w-[180px] flex-1">
+            <div className="relative min-w-[180px] flex-1 max-lg:order-first max-lg:w-full max-lg:basis-full">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#8c8c8c]" />
               <input
                 ref={searchInputRef}
