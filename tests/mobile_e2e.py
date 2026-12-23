@@ -244,12 +244,45 @@ def main():
                 check("iphone390 bottom bar visible on /terminal",
                       pg.get_by_role("navigation", name="Primary — System").is_visible())
                 pg.screenshot(path=os.path.join(SHOTS, "iphone390-terminal-bottombar.png"))
+                kb_box = pg.locator('[aria-label="Terminal virtual keys"]').bounding_box()
+                check("iphone390 terminal virtual keys are a single row", kb_box is not None and kb_box["height"] <= 60, str(kb_box))
                 pg.get_by_role("navigation", name="Primary — System").get_by_role("link", name="Files").tap()
                 pg.wait_for_timeout(1500)
                 check("iphone390 bottom bar Files tap reaches /files", pg.url.rstrip("/").endswith("/files"), pg.url)
                 check("iphone390 bottom bar visible on /files",
                       pg.get_by_role("navigation", name="Primary — System").is_visible())
                 pg.screenshot(path=os.path.join(SHOTS, "iphone390-files-bottombar.png"))
+
+                # Long-press-and-drag multi-select on Files, then Cut -> Paste-visible
+                rows = pg.locator("[data-file-path]")
+                row_count = rows.count()
+                check("iphone390 files list has rows to select", row_count >= 3, f"rows={row_count}")
+                if row_count >= 3:
+                    def center(box):
+                        return (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+                    x0, y0 = center(rows.nth(0).bounding_box())
+                    x1, y1 = center(rows.nth(1).bounding_box())
+                    x2, y2 = center(rows.nth(2).bounding_box())
+                    touch("touchStart", x0, y0)
+                    pg.wait_for_timeout(700)  # long-press activates drag-select
+                    touch("touchMove", x1, y1)
+                    pg.wait_for_timeout(120)
+                    touch("touchMove", x2, y2)
+                    pg.wait_for_timeout(300)
+                    pg.screenshot(path=os.path.join(SHOTS, "iphone390-files-touch-select.png"))
+                    touch("touchEnd", x2, y2)
+                    pg.wait_for_timeout(600)
+                    check("iphone390 long-press drag selects 3 items",
+                          pg.locator("text=3 selected").is_visible())
+                    cut_btn = pg.get_by_role("button", name="Cut", exact=True)
+                    check("iphone390 Cut action visible for selection", cut_btn.is_visible())
+                    cut_btn.tap()
+                    pg.wait_for_timeout(500)
+                    check("iphone390 Paste appears after Cut",
+                          pg.get_by_role("button", name="Paste").is_visible())
+                    pg.screenshot(path=os.path.join(SHOTS, "iphone390-files-after-cut.png"))
+
                 pg.tap('[aria-label="Open navigation"]')
                 pg.wait_for_timeout(500)
                 pg.tap("text=Overview")

@@ -61,6 +61,8 @@ export interface FileClipboard {
   sourceAccount: string;
   paths: string[];
   copiedAt: number;
+  /** 'cut' pastes as a move (and clears after a successful paste) */
+  mode?: 'copy' | 'cut';
 }
 
 interface UploadController {
@@ -122,7 +124,8 @@ interface FileManagerContextValue {
   clearFinishedUploads: () => void;
   // Ephemeral copy-paste clipboard (5-minute TTL, auto-expiring, not editable)
   clipboard: FileClipboard | null;
-  copyToClipboard: (sourceAccount: string, paths: string[]) => void;
+  copyToClipboard: (sourceAccount: string, paths: string[], mode?: 'copy' | 'cut') => void;
+  clearClipboard: () => void;
   getActiveClipboard: () => FileClipboard | null;
 }
 
@@ -706,7 +709,7 @@ export function FileManagerProvider({ children }: { children: ReactNode }) {
     setUploads((prev) => prev.filter((u) => u.status === 'uploading'));
   }, []);
 
-  const copyToClipboard = useCallback((sourceAccount: string, paths: string[]) => {
+  const copyToClipboard = useCallback((sourceAccount: string, paths: string[], mode: 'copy' | 'cut' = 'copy') => {
     const clean = Array.from(new Set(paths.filter(Boolean)));
     if (clean.length === 0) return;
     if (clipboardTimerRef.current !== null) {
@@ -717,6 +720,7 @@ export function FileManagerProvider({ children }: { children: ReactNode }) {
       sourceAccount,
       paths: clean,
       copiedAt: Date.now(),
+      mode,
     };
     clipboardRef.current = next;
     setClipboard(next);
@@ -725,6 +729,15 @@ export function FileManagerProvider({ children }: { children: ReactNode }) {
       clipboardRef.current = null;
       setClipboard(null);
     }, CLIPBOARD_TTL_MS);
+  }, []);
+
+  const clearClipboard = useCallback(() => {
+    if (clipboardTimerRef.current !== null) {
+      window.clearTimeout(clipboardTimerRef.current);
+      clipboardTimerRef.current = null;
+    }
+    clipboardRef.current = null;
+    setClipboard(null);
   }, []);
 
   const getActiveClipboard = useCallback((): FileClipboard | null => {
@@ -1168,6 +1181,7 @@ export function FileManagerProvider({ children }: { children: ReactNode }) {
       clearFinishedUploads,
       clipboard,
       copyToClipboard,
+      clearClipboard,
       getActiveClipboard,
     }),
     [

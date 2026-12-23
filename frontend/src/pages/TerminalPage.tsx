@@ -361,7 +361,7 @@ export function TerminalPage() {
         role="toolbar"
         aria-label="Terminal virtual keys"
         style={kbInset > 0 ? { transform: `translateY(-${kbInset}px)` } : undefined}
-        className="relative z-40 grid grid-cols-9 shrink-0 items-center gap-1 overflow-hidden border-t border-white/[0.12] bg-[#0a0a0a] px-2 py-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] sm:flex sm:flex-wrap sm:overflow-x-auto sm:overflow-y-hidden lg:hidden"
+        className="no-scrollbar relative z-40 flex shrink-0 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden border-t border-white/[0.12] bg-[#0a0a0a] px-2 py-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] lg:hidden"
       >
         <VirtualKey label="Esc" onPress={() => sendVirtualKey('\x1b', true)} />
         <VirtualKey label="Tab" onPress={() => sendVirtualKey('\t', true)} />
@@ -435,7 +435,7 @@ function VirtualKey({
       }}
       onClick={onPress}
       className={classNames(
-        'mono inline-flex h-10 min-w-0 shrink-0 select-none items-center justify-center border px-0.5 text-xs font-medium transition-[background-color,border-color,color] duration-120 active:bg-[#2563eb]/25 sm:min-w-[40px] sm:px-2.5',
+        'mono inline-flex h-10 w-11 shrink-0 select-none items-center justify-center border px-0.5 text-xs font-medium transition-[background-color,border-color,color] duration-120 active:bg-[#2563eb]/25 sm:w-10 sm:px-2.5',
         active
           ? 'border-[#2563eb] bg-[#2563eb]/20 text-[#93c5fd]'
           : 'border-white/[0.12] bg-[#141414] text-[#e5e5e5] hover:border-white/[0.24]',

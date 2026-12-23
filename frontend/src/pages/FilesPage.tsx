@@ -33,6 +33,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Scissors,
   Search,
   Trash2,
   Upload,
@@ -273,6 +274,7 @@ export function FilesPage() {
     lastUploadCompletedAt,
     clipboard,
     copyToClipboard,
+    clearClipboard,
     getActiveClipboard,
   } = useFileManager();
 
@@ -407,6 +409,7 @@ export function FilesPage() {
   const scrollPaneRef = useRef<HTMLDivElement>(null);
   const marqueeActiveRef = useRef(false);
   const suppressClickRef = useRef(false);
+  const lastTapRef = useRef<{ path: string; t: number } | null>(null);
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewData, setPreviewData] = useState<FilePreviewResponse | null>(null);
@@ -502,6 +505,158 @@ export function FilesPage() {
     },
     [entries, selectedPaths, touchActivity],
   );
+
+  // Long-press-and-drag marquee for touch: press & hold 400ms without moving,
+  // then drag across entries to range-select them (auto-scrolls at the pane
+  // edges). Normal touch scrolling is untouched — the pane's touch-action is
+  // only disabled while the drag-selection is active.
+  const touchSelRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    timer: number | null;
+    active: boolean;
+    base: Set<string>;
+    raf: number | null;
+  } | null>(null);
+
+  const handlePanePointerDownTouch = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      const pane = scrollPaneRef.current;
+      if (!pane) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('button, input, textarea, select, a, thead, [role="menuitem"]')) return;
+      const state = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        timer: null as number | null,
+        active: false,
+        base: new Set(selectedPathsRef.current),
+        raf: null as number | null,
+      };
+      touchSelRef.current = state;
+      state.timer = window.setTimeout(() => {
+        if (touchSelRef.current !== state) return;
+        state.active = true;
+        pane.style.touchAction = 'none';
+        marqueeActiveRef.current = true;
+        setPreviewOpen(false);
+        touchActivity();
+        try {
+          navigator.vibrate?.(12);
+        } catch {
+          // ignore
+        }
+        const entryEl = document.elementFromPoint(state.startX, state.startY)?.closest('[data-file-path]') as HTMLElement | null;
+        const startPath = entryEl?.dataset.filePath;
+        if (startPath) {
+          state.base = new Set(state.base);
+          state.base.add(startPath);
+          setSelectedPaths(new Set(state.base));
+          setSelectedPath(startPath);
+          lastAnchorPathRef.current = startPath;
+        }
+      }, 400);
+    },
+    [touchActivity],
+  );
+
+  const updateTouchSelection = useCallback((clientX: number, clientY: number) => {
+    const pane = scrollPaneRef.current;
+    const state = touchSelRef.current;
+    if (!pane || !state?.active) return;
+    const rect = pane.getBoundingClientRect();
+    const curX = Math.max(0, Math.min(pane.scrollWidth, clientX - rect.left + pane.scrollLeft));
+    const curY = Math.max(0, Math.min(pane.scrollHeight, clientY - rect.top + pane.scrollTop));
+    const startX = state.startX - rect.left + pane.scrollLeft;
+    const startY = state.startY - rect.top + pane.scrollTop;
+    const left = Math.min(startX, curX);
+    const top = Math.min(startY, curY);
+    const width = Math.abs(curX - startX);
+    const height = Math.abs(curY - startY);
+    setMarquee({ left, top, width, height });
+    const viewLeft = rect.left + (left - pane.scrollLeft);
+    const viewTop = rect.top + (top - pane.scrollTop);
+    const viewRight = viewLeft + Math.max(1, width);
+    const viewBottom = viewTop + Math.max(1, height);
+    const next = new Set(state.base);
+    let lastHit: string | null = null;
+    pane.querySelectorAll<HTMLElement>('[data-file-path]').forEach((el) => {
+      const path = el.dataset.filePath;
+      if (!path) return;
+      const r = el.getBoundingClientRect();
+      if (r.left < viewRight && r.right > viewLeft && r.top < viewBottom && r.bottom > viewTop) {
+        next.add(path);
+        lastHit = path;
+      }
+    });
+    setSelectedPaths(next);
+    if (lastHit) setSelectedPath(lastHit);
+  }, []);
+
+  const handlePanePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = touchSelRef.current;
+      const pane = scrollPaneRef.current;
+      if (!state || !pane || e.pointerId !== state.pointerId) return;
+      if (!state.active) {
+        if (Math.abs(e.clientX - state.startX) > 12 || Math.abs(e.clientY - state.startY) > 12) {
+          if (state.timer !== null) window.clearTimeout(state.timer);
+          state.timer = null;
+          touchSelRef.current = null; // user is scrolling
+        }
+        return;
+      }
+      updateTouchSelection(e.clientX, e.clientY);
+      if (state.raf === null) {
+        const step = () => {
+          if (touchSelRef.current !== state || !state.active) return;
+          const rect = pane.getBoundingClientRect();
+          const edge = 44;
+          let dy = 0;
+          // last known finger Y is tracked via the marquee start offset math;
+          // use the pane-relative pointer position from the last move event
+          // stored on the element dataset by the move handler below.
+          const y = Number(pane.dataset.touchY ?? rect.bottom);
+          if (y < rect.top + edge) dy = -Math.ceil(((rect.top + edge - y) / edge) * 14);
+          else if (y > rect.bottom - edge) dy = Math.ceil(((y - (rect.bottom - edge)) / edge) * 14);
+          if (dy !== 0) {
+            pane.scrollTop += dy;
+            updateTouchSelection(state.startX + (Number(pane.dataset.touchDX ?? 0)), y);
+          }
+          state.raf = window.requestAnimationFrame(step);
+        };
+        state.raf = window.requestAnimationFrame(step);
+      }
+      pane.dataset.touchY = String(e.clientY);
+      pane.dataset.touchDX = String(e.clientX - state.startX);
+    },
+    [updateTouchSelection],
+  );
+
+  const endTouchSelection = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const state = touchSelRef.current;
+    const pane = scrollPaneRef.current;
+    if (!state || e.pointerId !== state.pointerId) return;
+    if (state.timer !== null) window.clearTimeout(state.timer);
+    if (state.raf !== null) window.cancelAnimationFrame(state.raf);
+    touchSelRef.current = null;
+    if (pane) {
+      pane.style.touchAction = '';
+      delete pane.dataset.touchY;
+      delete pane.dataset.touchDX;
+    }
+    if (state.active) {
+      marqueeActiveRef.current = false;
+      setMarquee(null);
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+  }, []);
 
   // Windows Explorer-style rubber-band / marquee multi-object selector.
   // Works on empty canvas AND on any universal (non-handle) part of a file row/tile.
@@ -637,6 +792,41 @@ export function FilesPage() {
     },
     [activeAccount, navigate, touchActivity],
   );
+
+  // Touch tap model (coarse pointers only; mouse keeps Explorer semantics):
+  // single tap selects without opening the preview, a second tap within
+  // 350ms on the same entry opens it, and taps toggle while a multi-selection
+  // is active. Desktop double-click still opens via onDoubleClick.
+  const handleEntryTap = useCallback(
+    (entry: FileEntry, ev?: React.MouseEvent) => {
+      if (suppressClickRef.current) return;
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        selectEntry(entry, undefined, ev);
+        return;
+      }
+      const now = Date.now();
+      const last = lastTapRef.current;
+      if (last && last.path === entry.path && now - last.t < 350) {
+        lastTapRef.current = null;
+        openEntry(entry);
+        return;
+      }
+      lastTapRef.current = { path: entry.path, t: now };
+      touchActivity();
+      if (selectedPathsRef.current.size > 1) {
+        const next = new Set(selectedPathsRef.current);
+        if (next.has(entry.path)) next.delete(entry.path);
+        else next.add(entry.path);
+        setSelectedPaths(next);
+        setSelectedPath(next.has(entry.path) ? entry.path : (Array.from(next)[next.size - 1] ?? null));
+        setPreviewOpen(false);
+        return;
+      }
+      selectEntry(entry, false);
+    },
+    [openEntry, selectEntry, touchActivity],
+  );
+
 
   const stepImage = useCallback(
     (delta: number) => {
@@ -878,6 +1068,30 @@ export function FilesPage() {
     [activeAccount, containerActive, copyToClipboard, entries, toast],
   );
 
+  const cutEntryToClipboard = useCallback(
+    (entry?: FileEntry) => {
+      setContextMenu(null);
+      const liveSel = selectedPathsRef.current;
+      const targets = entry
+        ? (liveSel.has(entry.path) && liveSel.size > 1 ? Array.from(liveSel) : [entry.path])
+        : Array.from(liveSel);
+      if (targets.length === 0) return;
+      if (containerActive) {
+        const bad = targets.some((p) => {
+          const found = entries.find((e) => e.path === p);
+          return found && !['dir', 'file'].includes(found.kind);
+        });
+        if (bad) {
+          toast.error('Cut unavailable', 'Cannot cut links or special files');
+          return;
+        }
+      }
+      copyToClipboard(activeAccount, targets, 'cut');
+      toast.success(`Cut ${targets.length} item${targets.length > 1 ? 's' : ''} — paste to move`);
+    },
+    [activeAccount, containerActive, copyToClipboard, entries, toast],
+  );
+
   const pasteDisabledReason = useMemo(() => {
     if (!clipboard) return 'Clipboard is empty';
     if (!writable) return changeReason || 'Destination is read-only';
@@ -917,19 +1131,32 @@ export function FilesPage() {
         toast.info('Nothing to paste', 'Choose a different folder');
         return;
       }
+      const isCut = active.mode === 'cut';
       try {
-        await api(`${filesBase(activeAccount)}/copy`, {
+        await api(`${filesBase(activeAccount)}/${isCut ? 'move' : 'copy'}`, {
           method: 'POST',
           body: { account: activeAccount, paths: validPaths, destination: cleanDest },
         });
         touchActivity();
-        toast.success(`Pasted ${validPaths.length} item${validPaths.length > 1 ? 's' : ''}`, cleanDest);
+        toast.success(
+          isCut ? `Moved ${validPaths.length} item${validPaths.length > 1 ? 's' : ''}` : `Pasted ${validPaths.length} item${validPaths.length > 1 ? 's' : ''}`,
+          cleanDest,
+        );
+        if (isCut) {
+          clearClipboard();
+          const moved = new Set(validPaths);
+          setSelectedPaths((prev) => {
+            const next = new Set(prev);
+            moved.forEach((x) => next.delete(x));
+            return next;
+          });
+        }
         refreshListing();
       } catch (err) {
-        toast.error('Paste failed', getErrorMessage(err));
+        toast.error(isCut ? 'Move failed' : 'Paste failed', getErrorMessage(err));
       }
     },
-    [activeAccount, changeReason, getActiveClipboard, refreshListing, toast, touchActivity, writable],
+    [activeAccount, changeReason, clearClipboard, getActiveClipboard, refreshListing, toast, touchActivity, writable],
   );
 
   const copyEntryPath = useCallback(
@@ -1395,6 +1622,13 @@ export function FilesPage() {
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
+        if (selectedPathsRef.current.size > 0) {
+          e.preventDefault();
+          cutEntryToClipboard();
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
         const textSel = window.getSelection()?.toString() ?? '';
         if (!textSel && selectedPathsRef.current.size > 0) {
@@ -1474,6 +1708,7 @@ export function FilesPage() {
   }, [
     activeAccount,
     copyEntryToClipboard,
+    cutEntryToClipboard,
     currentPath,
     getActiveClipboard,
     pasteFromClipboard,
@@ -2137,6 +2372,10 @@ export function FilesPage() {
           <div
             ref={scrollPaneRef}
             onMouseDown={handlePanePointerDown}
+            onPointerDown={handlePanePointerDownTouch}
+            onPointerMove={handlePanePointerMove}
+            onPointerUp={endTouchSelection}
+            onPointerCancel={endTouchSelection}
             onContextMenu={(ev) => {
               if (!clipboard) return;
               const target = ev.target as HTMLElement | null;
@@ -2228,10 +2467,7 @@ export function FilesPage() {
                       dragging={Boolean(draggingPathSet?.has(entry.path))}
                       dropTarget={dropTarget === entry.path}
                       springActive={springFolder === entry.path}
-                      onSelect={(ev) => {
-                        if (suppressClickRef.current) return;
-                        selectEntry(entry, undefined, ev);
-                      }}
+                      onSelect={(ev) => handleEntryTap(entry, ev)}
                       onOpen={() => openEntry(entry)}
                       onDragStartEntry={(ev) => startEntryDrag(entry, ev)}
                       onDragEndEntry={resetAllDragState}
@@ -2288,10 +2524,7 @@ export function FilesPage() {
                     dragging={Boolean(draggingPathSet?.has(entry.path))}
                     dropTarget={dropTarget === entry.path}
                     springActive={springFolder === entry.path}
-                    onSelect={(ev) => {
-                      if (suppressClickRef.current) return;
-                      selectEntry(entry, undefined, ev);
-                    }}
+                    onSelect={(ev) => handleEntryTap(entry, ev)}
                     onOpen={() => openEntry(entry)}
                     onDragStartEntry={(ev) => startEntryDrag(entry, ev)}
                     onDragEndEntry={resetAllDragState}
@@ -2350,8 +2583,21 @@ export function FilesPage() {
               <span className="hidden min-w-0 truncate text-[#8c8c8c] sm:block">{selectedEntry.path}</span>
             )}
             <span className="flex-1" />
-            {selectedPaths.size > 1 && (
+            {selectedPaths.size === 0 && (
+              <span className="text-[#6b6b6b] lg:hidden">
+                Double-tap opens · long-press &amp; drag selects
+              </span>
+            )}
+            {selectedPaths.size >= 1 && (
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!writable}
+                  onClick={() => cutEntryToClipboard()}
+                  className="text-[#b3b3b3] hover:text-white disabled:opacity-40"
+                >
+                  Cut
+                </button>
                 <button
                   type="button"
                   onClick={() => copyEntryToClipboard()}
@@ -2504,6 +2750,12 @@ export function FilesPage() {
           <div className="my-1 border-t border-white/[0.08]" />
           <MenuItem disabledReason={entryReason(contextMenu.entry)} icon={Pencil} label="Rename" onClick={() => openRename(contextMenu.entry)} />
           <MenuItem disabledReason={entryReason(contextMenu.entry)} icon={Move} label="Move to…" onClick={() => openMove(contextMenu.entry, 'move')} />
+          <MenuItem
+            disabledReason={entryReason(contextMenu.entry) || (containerActive && !['dir', 'file'].includes(contextMenu.entry.kind) ? 'Cannot cut links or special files' : undefined)}
+            icon={Scissors}
+            label={selectedPaths.has(contextMenu.entry.path) && selectedPaths.size > 1 ? `Cut (${selectedPaths.size})` : 'Cut'}
+            onClick={() => cutEntryToClipboard(contextMenu.entry)}
+          />
           <MenuItem
             disabledReason={containerActive && !['dir', 'file'].includes(contextMenu.entry.kind) ? 'Cannot copy links or special files' : undefined}
             icon={Copy}
