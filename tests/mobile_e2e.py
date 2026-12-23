@@ -8,6 +8,10 @@ viewports:
   3. on touch viewports, text inputs compute to >= 16px (prevents iOS
      Safari focus auto-zoom, which made the page appear scaled/broken),
   4. the mobile sidebar opens from a tap and navigation works.
+  5. the mobile bottom tab bar navigates (incl. "More" -> full drawer),
+     the Docker Hub filters start collapsed behind their toggle, the
+     Overview history tabs swap charts on phones, and pull-to-refresh
+     (touch drag down at the top) reloads the page.
 
 Env: DSD_BASE_URL (default http://127.0.0.1:18440),
      MOBILE_SHOT_DIR (default ./mobile-shots)
@@ -59,8 +63,11 @@ def api_cookie():
 OVERFLOW_JS = """() => {
   const vw = window.innerWidth;
   const de = document.documentElement;
+  const main = document.querySelector('main');
   return { vw, docSW: de.scrollWidth, bodySW: document.body.scrollWidth,
-           hOverflow: de.scrollWidth > vw + 1 || document.body.scrollWidth > vw + 1 };
+           hOverflow: de.scrollWidth > vw + 1 || document.body.scrollWidth > vw + 1,
+           mainScrollH: main ? main.scrollHeight : null,
+           mainClientH: main ? main.clientHeight : null };
 }"""
 
 
@@ -93,7 +100,9 @@ def check_tailscale_visibility(pg, label):
     with pg.expect_request("**/api/tailscale/status"):
         toggle.click()
     pg.goto(BASE + "/")
-    pg.get_by_text("Tailscale not installed", exact=True).wait_for()
+    # The install banner is desktop-only (hidden on phones), so only
+    # require it to be attached to the DOM, not visible.
+    pg.get_by_text("Tailscale not installed", exact=True).wait_for(state="attached")
     check(f"{label} Tailscale restored", nav.count() == 1 and stats.get_by_text("Tailnet peers").is_visible())
     with pg.expect_request("**/api/tailscale/status"):
         pg.clock.fast_forward(16000)
@@ -130,6 +139,7 @@ def main():
                 pg.screenshot(path=os.path.join(SHOTS, f"{label}-{name}.png"))
                 check(f"{label} {route} no horizontal overflow", not m["hOverflow"],
                       f"vw={m['vw']} docSW={m['docSW']} bodySW={m['bodySW']}")
+                print(f"scrollH {label} {route}: main {m['mainScrollH']}/{m['mainClientH']}")
             if label == "iphone390":
                 # sidebar tap-drive + navigation
                 pg.goto(BASE + "/", wait_until="networkidle", timeout=30000)
@@ -142,6 +152,93 @@ def main():
                 pg.tap("text=Containers & Stacks")
                 pg.wait_for_timeout(1200)
                 check("iphone390 nav tap reaches /containers", pg.url.rstrip("/").endswith("/containers"), pg.url)
+
+                # --- Bottom tab bar: primary destinations without the drawer
+                bottom_nav = pg.get_by_role("navigation", name="Primary")
+                check("iphone390 bottom tab bar visible", bottom_nav.is_visible())
+                bottom_nav.get_by_role("link", name="Docker Hub").tap()
+                pg.wait_for_timeout(1500)
+                check("iphone390 bottom tab reaches /appstore", pg.url.rstrip("/").endswith("/appstore"), pg.url)
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-bottomnav-appstore.png"))
+
+                # Docker Hub filters start collapsed on phones, toggle reveals them
+                databases_chip = pg.get_by_role("button", name="Databases", exact=True)
+                check("iphone390 Docker Hub categories collapsed by default", not databases_chip.is_visible())
+                pg.get_by_role("button", name="Filters").tap()
+                pg.wait_for_timeout(400)
+                check("iphone390 Filters toggle reveals categories", databases_chip.is_visible())
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-appstore-filters-open.png"))
+
+                # --- Overview: mobile chart tab swaps CPU chart for Network chart
+                bottom_nav.get_by_role("link", name="Overview").tap()
+                pg.wait_for_timeout(1500)
+                cpu_heading = pg.get_by_role("heading", name="CPU & Memory")
+                pg.get_by_role("tab", name="Network").tap()
+                pg.wait_for_timeout(600)
+                check("iphone390 history tab hides CPU chart on phone", not cpu_heading.is_visible())
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-overview-network-chart.png"))
+                pg.get_by_role("tab", name="CPU & Memory").tap()
+                pg.wait_for_timeout(400)
+
+                # --- Pull-to-refresh: touch drag down while at the top reloads
+                pg.evaluate("window.scrollTo(0, 0)")
+                main_el = pg.locator("main")
+                main_el.evaluate("el => { el.scrollTop = 0; }")
+                pg.evaluate("window.__ptr_marker = 1")
+                cdp = pg.context.new_cdp_session(pg)
+
+                def touch(typ, x, y):
+                    pts = [] if typ == "touchEnd" else [{"x": x, "y": y, "id": 1}]
+                    cdp.send("Input.dispatchTouchEvent", {"type": typ, "touchPoints": pts})
+
+                touch("touchStart", 195, 320)
+                for dy in range(330, 441, 22):
+                    touch("touchMove", 195, dy)
+                    pg.wait_for_timeout(40)
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-pull-to-refresh.png"))
+                touch("touchEnd", 195, 440)
+                pg.wait_for_load_state("networkidle", timeout=30000)
+                pg.wait_for_timeout(1200)
+                marker = pg.evaluate("window.__ptr_marker")
+                check("iphone390 pull-to-refresh reloads page", marker is None, f"marker={marker}")
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-after-pull-refresh.png"))
+
+                # --- Bottom bar swipe: left drag slides to the next category,
+                #     More stays pinned; banner is desktop-only on phones
+                check("iphone390 Tailscale install banner hidden on phone",
+                      not pg.get_by_text("Tailscale not installed", exact=True).is_visible())
+                check("iphone390 bottom bar starts on Monitor",
+                      pg.get_by_role("navigation", name="Primary — Monitor").is_visible())
+                touch("touchStart", 300, 816)
+                for x in (250, 200, 150, 100, 60):
+                    touch("touchMove", x, 816)
+                    pg.wait_for_timeout(40)
+                touch("touchEnd", 60, 816)
+                pg.wait_for_timeout(600)
+                system_bar = pg.get_by_role("navigation", name="Primary — System")
+                check("iphone390 swipe left slides bottom bar to System",
+                      system_bar.get_by_role("link", name="Terminal").is_visible())
+                check("iphone390 More stays pinned after swipe",
+                      pg.get_by_role("button", name="More navigation").is_visible())
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-bottomnav-system.png"))
+                system_bar.get_by_role("link", name="Alerts").tap()
+                pg.wait_for_timeout(1200)
+                check("iphone390 swiped bar item tap reaches /alerts", pg.url.rstrip("/").endswith("/alerts"), pg.url)
+                pg.tap('[aria-label="Open navigation"]')
+                pg.wait_for_timeout(500)
+                pg.tap("text=Overview")
+                pg.wait_for_timeout(1200)
+
+                # --- "More" tab opens the full drawer; every route stays reachable
+                pg.get_by_role("button", name="More navigation").tap()
+                pg.wait_for_timeout(500)
+                left = pg.evaluate("document.querySelector('aside').getBoundingClientRect().left")
+                check("iphone390 More opens full navigation drawer", left == 0, f"aside.left={left}")
+                pg.screenshot(path=os.path.join(SHOTS, "iphone390-more-drawer.png"))
+                pg.tap("text=Terminal")
+                pg.wait_for_timeout(1200)
+                check("iphone390 drawer reaches /terminal", pg.url.rstrip("/").endswith("/terminal"), pg.url)
+
                 check_tailscale_visibility(pg, label)
             ctx.close()
 

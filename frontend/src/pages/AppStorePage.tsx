@@ -25,6 +25,7 @@ import {
   Rocket,
   Search,
   Server,
+  SlidersHorizontal,
   Shield,
   ShieldCheck,
   Star,
@@ -133,7 +134,11 @@ const RepoCard = memo(function RepoCard({
   onInstall: (item: HubSearchResult) => void;
 }) {
   return (
-    <Card className="card-hover cv-auto flex flex-col p-4">
+    <Card
+      className="card-hover cv-auto flex cursor-pointer flex-col p-3.5 sm:p-4"
+      onClick={() => onDetails(item)}
+      title={item.name}
+    >
       <div className="flex items-start gap-3">
         <RepoLogo logoUrl={item.logo_url} name={item.name} />
         <div className="min-w-0 flex-1">
@@ -155,7 +160,7 @@ const RepoCard = memo(function RepoCard({
         </div>
       </div>
 
-      <p className="mt-3 line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-[#b3b3b3]">
+      <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#b3b3b3] max-sm:line-clamp-1">
         {item.description || 'No description provided'}
       </p>
 
@@ -169,17 +174,33 @@ const RepoCard = memo(function RepoCard({
           {formatCompact(item.star_count)}
         </span>
         {item.architectures && item.architectures.length > 0 && (
-          <span className="truncate text-[#8c8c8c]">
+          <span className="truncate text-[#8c8c8c] max-sm:hidden">
             {item.architectures.slice(0, 3).join(', ')}
           </span>
         )}
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
-        <Button variant="ghost" size="xs" icon={BookOpen} onClick={() => onDetails(item)}>
+        <Button
+          variant="ghost"
+          size="xs"
+          icon={BookOpen}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDetails(item);
+          }}
+        >
           Details
         </Button>
-        <Button variant="primary" size="xs" icon={Rocket} onClick={() => onInstall(item)}>
+        <Button
+          variant="primary"
+          size="xs"
+          icon={Rocket}
+          onClick={(e) => {
+            e.stopPropagation();
+            onInstall(item);
+          }}
+        >
           Install
         </Button>
       </div>
@@ -197,7 +218,7 @@ const TemplateCard = memo(function TemplateCard({
   const Icon = TEMPLATE_ICONS[app.icon] ?? Box;
   const isStack = Boolean(app.compose_yaml);
   return (
-    <Card className="card-hover cv-auto flex flex-col p-4">
+    <Card className="card-hover cv-auto flex h-full flex-col p-3.5 sm:p-4">
       <div className="flex items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center border border-white/[0.09] bg-[#1a1a1a] text-[#d4d4d4]">
           <Icon className="size-4" />
@@ -214,7 +235,7 @@ const TemplateCard = memo(function TemplateCard({
         </div>
       </div>
 
-      <p className="mt-3 line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-[#b3b3b3]">
+      <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#b3b3b3] max-sm:line-clamp-1">
         {app.tagline}
       </p>
 
@@ -300,6 +321,11 @@ export function AppStorePage() {
   const [templateQuery, setTemplateQuery] = useState('');
   const [officialOnly, setOfficialOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  // Phones: category/official filters live behind a toggle so results start
+  // near the top; on lg+ they are always visible (CSS below).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount =
+    (category !== 'All' ? 1 : 0) + (officialOnly ? 1 : 0) + (verifiedOnly ? 1 : 0);
   const [page, setPage] = useState(1);
 
   const [catalogApps, setCatalogApps] = useState<CatalogApp[]>([]);
@@ -510,11 +536,11 @@ export function AppStorePage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       <PageHeader
         title="Docker Hub"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="no-scrollbar flex max-w-full items-center gap-2 overflow-x-auto pb-px max-sm:flex-nowrap [&>*]:shrink-0">
             <Button
               variant="secondary"
               size="sm"
@@ -524,14 +550,16 @@ export function AppStorePage() {
                 setImportModalOpen(true);
               }}
             >
-              From GitHub / URL
+              <span className="sm:hidden">Import</span>
+              <span className="max-sm:hidden">From GitHub / URL</span>
             </Button>
-            <Button variant="secondary" size="sm" icon={Plus} onClick={openCustomImage}>
-              Custom image
+            <Button variant="secondary" size="sm" icon={Plus} onClick={openCustomImage} aria-label="Custom image">
+              <span className="sm:hidden">Custom</span>
+              <span className="max-sm:hidden">Custom image</span>
             </Button>
             {tab === 'hub' && (
-              <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={() => void fetchHub(true)}>
-                Refresh
+              <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={() => void fetchHub(true)} aria-label="Refresh Docker Hub results">
+                <span className="max-sm:hidden">Refresh</span>
               </Button>
             )}
           </div>
@@ -570,14 +598,14 @@ export function AppStorePage() {
                 </button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto lg:flex-wrap">
               {templateCategories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setTemplateCategory(cat)}
                   className={classNames(
-                    'border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    'shrink-0 border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
                     templateCategory === cat
                       ? 'border-white/[0.14] bg-[#1a1a1a] text-[#ffffff]'
                       : 'border-transparent bg-transparent text-[#8c8c8c] hover:bg-white/[0.04] hover:text-[#ffffff]',
@@ -616,8 +644,8 @@ export function AppStorePage() {
         </div>
       ) : (
         <>
-          {/* Search & Filters */}
-          <Card className="space-y-3 p-4">
+          {/* Search & Filters (sticky: search stays reachable while scrolling results) */}
+          <Card className="sticky top-3 z-20 space-y-3 p-3 sm:p-4">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8c8c8c]" />
@@ -657,12 +685,27 @@ export function AppStorePage() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  aria-expanded={filtersOpen}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-white/[0.08] bg-[#0a0a0a] px-3 text-xs font-medium text-[#b3b3b3] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.05] hover:text-[#ffffff] md:hidden"
+                >
+                  <SlidersHorizontal className="size-4" />
+                  Filters
+                  {activeFilterCount > 0 && (
+                    <span className="mono bg-white/[0.09] px-1.5 py-px text-[11px] leading-4 text-[#ffffff]">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setOfficialOnly((v) => !v);
                     setPage(1);
                   }}
                   className={classNames(
                     'inline-flex h-8 items-center gap-1.5 border px-3 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    filtersOpen ? '' : 'max-md:hidden',
                     officialOnly
                       ? 'border-white/[0.18] bg-[#1a1a1a] text-[#93c5fd]'
                       : 'border-white/[0.08] bg-[#0a0a0a] text-[#b3b3b3] hover:bg-white/[0.05] hover:text-[#ffffff]',
@@ -679,6 +722,7 @@ export function AppStorePage() {
                   }}
                   className={classNames(
                     'inline-flex h-8 items-center gap-1.5 border px-3 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    filtersOpen ? '' : 'max-md:hidden',
                     verifiedOnly
                       ? 'border-white/[0.18] bg-[#1a1a1a] text-[#93c5fd]'
                       : 'border-white/[0.08] bg-[#0a0a0a] text-[#b3b3b3] hover:bg-white/[0.05] hover:text-[#ffffff]',
@@ -690,8 +734,13 @@ export function AppStorePage() {
               </div>
             </div>
 
-            {/* Categories */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* Categories: one swipeable row on phones instead of 3 wrapped rows */}
+            <div
+              className={classNames(
+                'no-scrollbar items-center gap-1.5 overflow-x-auto max-md:flex-nowrap md:flex md:flex-wrap',
+                filtersOpen ? 'flex' : 'hidden',
+              )}
+            >
               {HUB_CATEGORIES.map((cat) => (
                 <button
                   key={cat.id}
@@ -701,7 +750,7 @@ export function AppStorePage() {
                     setPage(1);
                   }}
                   className={classNames(
-                    'border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    'shrink-0 border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
                     category === cat.id
                       ? 'border-white/[0.14] bg-[#1a1a1a] text-[#ffffff]'
                       : 'border-transparent bg-transparent text-[#8c8c8c] hover:bg-white/[0.04] hover:text-[#ffffff]',
@@ -751,9 +800,11 @@ export function AppStorePage() {
                   All templates
                 </button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
                 {matchedTemplates.map((app) => (
-                  <TemplateCard key={app.id} app={app} onInstall={openTemplateInstall} />
+                  <div key={app.id} className="w-[82%] shrink-0 snap-start sm:w-auto">
+                    <TemplateCard app={app} onInstall={openTemplateInstall} />
+                  </div>
                 ))}
               </div>
             </div>
@@ -846,6 +897,32 @@ export function AppStorePage() {
                   onInstall={openInstall}
                 />
               ))}
+            </div>
+          )}
+
+          {total > pageSize && (
+            <div className="flex items-center justify-center gap-1.5 lg:hidden">
+              <Button
+                variant="secondary"
+                size="xs"
+                icon={ChevronLeft}
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Prev
+              </Button>
+              <span className="mono px-2 text-[11px] text-[#b3b3b3]">
+                Page {page} / {Math.min(totalPages, 100)}
+              </span>
+              <Button
+                variant="secondary"
+                size="xs"
+                disabled={page >= Math.min(totalPages, 100) || loading}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+                <ChevronRight className="size-3.5" />
+              </Button>
             </div>
           )}
         </>

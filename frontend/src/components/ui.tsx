@@ -300,8 +300,8 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
-      <h1 className="min-w-0 text-2xl font-semibold leading-tight tracking-[-0.015em] text-[#ffffff]">{title}</h1>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3 sm:mb-6 sm:gap-4 sm:pb-4">
+      <h1 className="min-w-0 text-xl font-semibold leading-tight tracking-[-0.015em] text-[#ffffff] sm:text-2xl">{title}</h1>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
@@ -472,7 +472,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       className={classNames(
-        'inline-flex max-w-full gap-1 overflow-x-auto border border-white/[0.09] bg-[#000000] p-1',
+        'no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto border border-white/[0.09] bg-[#000000] p-1',
         className,
       )}
     >

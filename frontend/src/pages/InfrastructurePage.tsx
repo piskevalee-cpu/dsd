@@ -479,30 +479,32 @@ function SystemdTab() {
           </Card>
 
           {/* Mobile cards */}
-          <div className="space-y-3 md:hidden">
+          <div className="space-y-2 md:hidden">
             {filtered.map((unit) => {
               const busyAction = busy[`${scope}:${activeUser}:${unit.name}`];
               const isActive = unit.active.toLowerCase() === 'active';
               return (
-                <Card key={`${scope}:${activeUser}:${unit.name}`} className="p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-all font-mono text-xs font-medium text-[#ffffff]">{unit.name}</p>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-[#8c8c8c]">{unit.description || '—'}</p>
+                <Card key={`${scope}:${activeUser}:${unit.name}`} className="p-3">
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <StatusDot status={unitDot(unit)} className="shrink-0" />
+                        <p className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-[#ffffff]" title={unit.name}>
+                          {unit.name}
+                        </p>
+                        <Badge tone={unitStateTone(unit)} className="shrink-0">
+                          {unit.active}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-[#8c8c8c]" title={unit.description}>
+                        {unit.description || '—'}
+                        <span className="font-mono text-[10px] text-[#6b6b6b]">
+                          {' '}· load: {unit.load || '—'} · sub: {unit.sub || '—'}
+                        </span>
+                      </p>
                     </div>
-                    <Badge tone={unitStateTone(unit)} dot>
-                      {unit.active}
-                    </Badge>
                   </div>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <Badge tone="zinc" className="font-mono">
-                      load: {unit.load || '—'}
-                    </Badge>
-                    <Badge tone="zinc" className="font-mono">
-                      sub: {unit.sub || '—'}
-                    </Badge>
-                  </div>
-                  <div className="mt-3 flex items-center justify-end gap-1 border-t border-white/[0.06] pt-2.5">
+                  <div className="mt-2 flex items-center justify-end gap-1 border-t border-white/[0.06] pt-2">
                     {busyAction ? (
                       <span className="flex items-center gap-1.5 text-[11px] text-[#8c8c8c]">
                         <Spinner className="size-3.5" />

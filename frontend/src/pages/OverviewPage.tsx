@@ -89,6 +89,8 @@ export function OverviewPage() {
 
   /* ----------------------------- history ----------------------------- */
   const [range, setRange] = useState<HistoryRange>('1h');
+  // On phones only one history chart fits usefully at a time; desktop shows both.
+  const [historyTab, setHistoryTab] = useState<'cpu' | 'net'>('cpu');
   const [points, setPoints] = useState<HistoryPoint[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -305,7 +307,7 @@ export function OverviewPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Overview"
         actions={
@@ -317,7 +319,7 @@ export function OverviewPage() {
 
       {/* Tailscale onboarding banner */}
       {showTailscaleBanner && tailscale && (
-        <section className="card p-5">
+        <section className="card hidden p-4 sm:p-5 lg:block">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <TailscaleIcon className="size-6 shrink-0 text-[#d4d4d4]" />
@@ -341,9 +343,9 @@ export function OverviewPage() {
       )}
 
       {/* Live metric cards */}
-      <section aria-label="Live system metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Live system metrics" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {/* CPU */}
-        <Card className="flex flex-col p-5">
+        <Card className="flex flex-col p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#8c8c8c]">CPU</span>
             {snapshot && (
@@ -355,14 +357,14 @@ export function OverviewPage() {
           <div className="mt-3 flex items-baseline gap-1">
             {hasCpu ? (
               <>
-                <span className="mono text-[28px] font-semibold leading-none text-[#ffffff]">{cpuPct.toFixed(1)}</span>
+                <span className="mono text-xl font-semibold leading-none sm:text-[28px] text-[#ffffff]">{cpuPct.toFixed(1)}</span>
                 <span className="text-sm text-[#8c8c8c]">%</span>
               </>
             ) : (
               <Skeleton className="h-7 w-20" />
             )}
           </div>
-          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c]" title="1 / 5 / 15 minute load average">
+          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[10px]" title="1 / 5 / 15 minute load average">
             {snapshot && snapshot.load_avg?.length
               ? `Load ${snapshot.load_avg.slice(0, 3).map((n) => n.toFixed(2)).join(' · ')}`
               : 'Load —'}
@@ -373,7 +375,7 @@ export function OverviewPage() {
         </Card>
 
         {/* Memory */}
-        <Card className="flex flex-col p-5">
+        <Card className="flex flex-col p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#8c8c8c]">Memory</span>
             {snapshot && (
@@ -383,16 +385,16 @@ export function OverviewPage() {
           <div className="mt-3 flex items-baseline gap-1.5">
             {snapshot && snapshot.mem_total_bytes > 0 ? (
               <>
-                <span className="mono text-[28px] font-semibold leading-none text-[#ffffff]">
+                <span className="mono whitespace-nowrap text-xl font-semibold leading-none text-[#ffffff] sm:text-[28px]">
                   {formatBytes(snapshot.mem_used_bytes, 1)}
                 </span>
-                <span className="text-xs text-[#8c8c8c]">/ {formatBytes(snapshot.mem_total_bytes, 1)}</span>
+                <span className="whitespace-nowrap text-xs text-[#8c8c8c] max-sm:text-[11px]">/ {formatBytes(snapshot.mem_total_bytes, 1)}</span>
               </>
             ) : (
               <Skeleton className="h-7 w-28" />
             )}
           </div>
-          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c]">
+          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[11px]">
             {snapshot
               ? snapshot.swap_total_bytes > 0
                 ? `Swap ${formatBytes(snapshot.swap_used_bytes)} / ${formatBytes(snapshot.swap_total_bytes)}`
@@ -405,7 +407,7 @@ export function OverviewPage() {
         </Card>
 
         {/* Storage */}
-        <Card className="flex flex-col p-5">
+        <Card className="flex flex-col p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#8c8c8c]">Storage</span>
             {primaryDisk && <span className="mono text-xs text-[#8c8c8c]">{primaryDisk.fs}</span>}
@@ -414,11 +416,11 @@ export function OverviewPage() {
             {snapshot ? (
               primaryDisk ? (
                 <>
-                  <span className="mono text-[28px] font-semibold leading-none text-[#ffffff]">
+                  <span className="mono text-xl font-semibold leading-none sm:text-[28px] text-[#ffffff]">
                     {primaryDiskPct.toFixed(0)}
                   </span>
                   <span className="text-sm text-[#8c8c8c]">%</span>
-                  <span className="ml-1 truncate font-mono text-xs text-[#8c8c8c]">
+                  <span className="ml-1 min-w-0 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[11px]">
                     {formatBytes(primaryDisk.used_bytes)} / {formatBytes(primaryDisk.total_bytes)}
                   </span>
                 </>
@@ -438,7 +440,7 @@ export function OverviewPage() {
         </Card>
 
         {/* Network */}
-        <Card className="flex flex-col p-5">
+        <Card className="flex flex-col p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#8c8c8c]">Network</span>
             {snapshot && (
@@ -450,7 +452,7 @@ export function OverviewPage() {
           {snapshot ? (
             <>
               <div className="mt-3 flex items-baseline justify-between gap-2">
-                <span className="mono whitespace-nowrap text-2xl font-semibold leading-none text-[#ffffff]">
+                <span className="mono whitespace-nowrap text-xl font-semibold leading-none sm:text-2xl text-[#ffffff]">
                   {formatRate(net.rx)}
                 </span>
                 <span className="text-xs text-[#8c8c8c]">RX</span>
@@ -473,7 +475,7 @@ export function OverviewPage() {
       </section>
 
       {/* Hardware (collapsible) */}
-      <Card className="p-5">
+      <Card className="p-3.5 sm:p-5">
         <button
           type="button"
           onClick={() => setHardwareOpen((v) => !v)}
@@ -624,7 +626,7 @@ export function OverviewPage() {
       {/* Quick stats strip */}
       <section
         aria-label="Quick stats"
-        className={showTailscale ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4' : 'grid gap-4 sm:grid-cols-3'}
+        className={showTailscale ? 'grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4' : 'grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3'}
       >
         <QuickStat
           to="/containers"
@@ -682,7 +684,7 @@ export function OverviewPage() {
       </section>
 
       {/* History charts */}
-      <Card className="p-5">
+      <Card className="p-3.5 sm:p-5">
         <SectionTitle
           title="Resource history"
           actions={
@@ -708,8 +710,20 @@ export function OverviewPage() {
           </Notice>
         )}
 
+        <div className="mt-4 sm:hidden">
+          <Tabs<'cpu' | 'net'>
+            tabs={[
+              { id: 'cpu', label: 'CPU & Memory' },
+              { id: 'net', label: 'Network' },
+            ]}
+            active={historyTab}
+            onChange={setHistoryTab}
+            className="w-full [&>button]:flex-1"
+          />
+        </div>
+
         <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="min-w-0 rounded-lg border border-white/[0.08] bg-[#0a0a0a] p-4">
+          <div className={classNames('min-w-0 rounded-lg border border-white/[0.08] bg-[#0a0a0a] p-3 sm:p-4', historyTab === 'net' && 'hidden sm:block')}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#ffffff]">CPU &amp; Memory</h3>
               <span className="mono text-xs text-[#8c8c8c]">{points.length} samples</span>
@@ -734,7 +748,7 @@ export function OverviewPage() {
             )}
           </div>
 
-          <div className="min-w-0 rounded-lg border border-white/[0.08] bg-[#0a0a0a] p-4">
+          <div className={classNames('min-w-0 rounded-lg border border-white/[0.08] bg-[#0a0a0a] p-3 sm:p-4', historyTab === 'cpu' && 'hidden sm:block')}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#ffffff]">Network</h3>
               <span className="mono text-xs text-[#8c8c8c]">RX / TX</span>
@@ -763,7 +777,7 @@ export function OverviewPage() {
 
       {/* Bookmarks launcher */}
       <section aria-label="Service bookmarks">
-        <Card className="p-5">
+        <Card className="p-3.5 sm:p-5">
           <SectionTitle
             title="Service launcher"
             actions={
@@ -966,13 +980,13 @@ function QuickStat({
   return (
     <Link
       to={to}
-      className="card card-hover group flex flex-col gap-2 p-4"
+      className="card card-hover group flex min-w-0 flex-col gap-1.5 p-3 sm:gap-2 sm:p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-[#8c8c8c]">{label}</p>
         <ArrowRight className="size-4 shrink-0 text-[#8c8c8c] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:text-[#ffffff]" />
       </div>
-      <span className="mono text-2xl font-semibold leading-none text-[#ffffff]">{value}</span>
+      <span className="mono text-xl font-semibold leading-none text-[#ffffff] sm:text-2xl">{value}</span>
       <p className="truncate text-xs text-[#8c8c8c]">{hint}</p>
     </Link>
   );

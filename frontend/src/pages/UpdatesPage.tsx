@@ -246,16 +246,16 @@ export function UpdatesPage() {
       {error && data && <Notice tone="rose">{error}</Notice>}
 
       {/* Summary strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="flex items-center gap-3 p-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Card className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
           {updatesAvailable > 0 ? (
-            <ArrowUpCircle className="size-5 shrink-0 text-[#b3b3b3]" />
+            <ArrowUpCircle className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           ) : (
-            <CheckCircle2 className="size-5 shrink-0 text-[#b3b3b3]" />
+            <CheckCircle2 className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           )}
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Container images</p>
-            <p className="mt-0.5 text-sm font-medium text-white">
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Container images</p>
+            <p className="mt-0.5 text-sm font-medium text-white max-sm:text-xs max-sm:leading-snug">
               {data
                 ? updatesAvailable > 0
                   ? `${updatesAvailable} update${updatesAvailable === 1 ? '' : 's'} available`
@@ -265,11 +265,11 @@ export function UpdatesPage() {
           </div>
         </Card>
 
-        <Card className="flex items-center gap-3 p-4">
-          <Package className="size-5 shrink-0 text-[#b3b3b3]" />
+        <Card className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+          <Package className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Host packages</p>
-            <p className="mt-0.5 truncate text-sm font-medium text-white">
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Host packages</p>
+            <p className="mt-0.5 truncate text-sm font-medium text-white max-sm:whitespace-normal max-sm:text-xs max-sm:leading-snug">
               {data
                 ? hostPkgs?.manager
                   ? `${hostPkgs.pending_count} pending · ${hostPkgs.manager}`
@@ -279,14 +279,14 @@ export function UpdatesPage() {
           </div>
         </Card>
 
-        <Card className="flex items-center gap-3 p-4">
-          <Clock className="size-5 shrink-0 text-[#b3b3b3]" />
+        <Card className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+          <Clock className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Last checked</p>
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Last checked</p>
             <p className="mt-0.5 truncate text-sm font-medium text-white" title={lastChecked ? formatDateTime(lastChecked) : undefined}>
               {lastChecked ? formatRelative(lastChecked) : 'Never checked'}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-[#8c8c8c]">
+            <p className="mt-0.5 truncate text-[11px] text-[#8c8c8c] max-sm:whitespace-normal max-sm:leading-snug">
               {intervalHours > 0 ? `Auto every ${intervalHours}h` : 'Manual only'}
               {' · '}
               <Link to="/settings" className="text-[#60a5fa] hover:underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center max-sm:py-1">
@@ -298,7 +298,7 @@ export function UpdatesPage() {
       </div>
 
       {/* Host packages detail */}
-      <Card className="p-5">
+      <Card className="p-3.5 sm:p-5">
         <SectionTitle
           title="Host OS package manager"
           actions={

@@ -320,7 +320,7 @@ function EventsTab({
   return (
     <div className="space-y-4">
       {/* Stats */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           label="Firing now"
           value={stats.active}
