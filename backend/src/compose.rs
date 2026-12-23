@@ -1385,7 +1385,32 @@ pub async fn stack_action(
     Ok(compose_cmd_status(state, &dir, &meta.engine, &meta.owner, &args).await)
 }
 
-pub fn container_belongs_to_stack(c: &ContainerInfo, stack_name: &str) -> bool {
+pub fn container_belongs_to_stack(c: &ContainerInfo, stack_dir: &Path) -> bool {
+    let Some(stack_name) = stack_dir.file_name().and_then(|n| n.to_str()) else { return false };
+    let is_stack_file = |path: &Path| {
+        path.parent() == Some(stack_dir)
+            && path.file_name().and_then(|n| n.to_str()).is_some_and(|n| COMPOSE_FILES.contains(&n))
+    };
+    let working_dir = c.compose_working_dir.as_deref().map(Path::new);
+    // Compare paths lexically. Never open a file supplied by a container label.
+    if let Some(files) = &c.compose_config_files {
+        let mut has_path = false;
+        for entry in files.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let path = Path::new(entry);
+            if path.is_absolute() {
+                if is_stack_file(path) { return true; }
+            } else if let Some(dir) = working_dir {
+                if is_stack_file(&dir.join(path)) { return true; }
+            } else {
+                continue;
+            }
+            has_path = true;
+        }
+        if has_path { return false; }
+    }
+    if let Some(dir) = working_dir {
+        return dir == stack_dir;
+    }
     let normalized = normalize_project_name(stack_name);
     match c.stack.as_deref() {
         Some(st) => st == stack_name || st == normalized,
@@ -1408,9 +1433,10 @@ pub async fn list_stacks(state: &AppState) -> Vec<StackInfo> {
         let name = dir.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let yaml = std::fs::read_to_string(&file).unwrap_or_default();
         let meta = read_meta(&dir);
+        let absolute_dir = std::path::absolute(&dir).unwrap_or_else(|_| dir.clone());
         let mine: Vec<&ContainerInfo> = containers
             .iter()
-            .filter(|c| container_belongs_to_stack(c, &name))
+            .filter(|c| c.engine == meta.engine && container_belongs_to_stack(c, &absolute_dir))
             .collect();
         let container_count = mine.len();
         let running_count = mine.iter().filter(|c| c.state == "running").count();

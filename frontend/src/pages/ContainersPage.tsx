@@ -751,13 +751,12 @@ function ContainersTab({
                         </td>
                         <td className="max-w-[180px] px-3 py-3 align-top">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {c.health ? (
+                            <Badge tone={containerStateTone(c.state)} dot>
+                              <span className="capitalize">{containerStateLabel(c.state)}</span>
+                            </Badge>
+                            {c.health && (
                               <Badge tone={healthTone(c.health)} className="border-0 bg-transparent px-0">
                                 <span className="capitalize">{c.health}</span>
-                              </Badge>
-                            ) : (
-                              <Badge tone={containerStateTone(c.state)} dot>
-                                <span className="capitalize">{containerStateLabel(c.state)}</span>
                               </Badge>
                             )}
                             {c.state === 'exited' && c.exit_code !== null && c.exit_code !== undefined && c.exit_code !== 0 && (
@@ -859,11 +858,9 @@ function ContainersTab({
                         <p className="mt-1 truncate font-mono text-[11px] text-[#b3b3b3]">{c.image}</p>
                       </div>
                     </div>
-                    {!c.health && (
-                      <Badge tone={containerStateTone(c.state)} dot>
-                        <span className="capitalize">{containerStateLabel(c.state)}</span>
-                      </Badge>
-                    )}
+                    <Badge tone={containerStateTone(c.state)} dot>
+                      <span className="capitalize">{containerStateLabel(c.state)}</span>
+                    </Badge>
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-[#b3b3b3]">

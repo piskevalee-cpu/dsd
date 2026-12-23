@@ -363,10 +363,10 @@ async fn containers_inspect_stats_bulk_resources_and_recreate() {
     let c_other = crate::models::ContainerInfo {
         id: "x".into(), name: "media2-worker".into(), image: "alpine".into(), state: "running".into(),
         status: "Up".into(), engine: "docker".into(), runtime_id: "mock-docker".into(), owner: "root".into(),
-        stack: None, compose_service: None, health: None, exit_code: None, command: None, mounts_count: 0,
+        stack: None, compose_working_dir: None, compose_config_files: None, compose_service: None, health: None, exit_code: None, command: None, mounts_count: 0,
         networks: vec![], ports: vec![], created: 0, update_available: false,
     };
-    assert!(!crate::compose::container_belongs_to_stack(&c_other, "media"));
+    assert!(!crate::compose::container_belongs_to_stack(&c_other, &stack_dir));
     let (st, _, _) = call(&app, "PUT", "/api/stacks/media/env", Some(&viewer), Some(json!({ "content": "FOO=bar" }))).await;
     assert_eq!(st, HttpStatus::FORBIDDEN);
     let (st, _, _) = call(&app, "PUT", "/api/stacks/media/env", Some(&operator), Some(json!({ "content": "INVALID LINE" }))).await;

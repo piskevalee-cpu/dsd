@@ -528,7 +528,8 @@ fn map_container(v: &Value, rt: &RuntimeInfo, update: Option<bool>) -> Container
         .map(|s| s.trim_start_matches('/').to_string())
         .unwrap_or_else(|| id.chars().take(12).collect());
     let image = v.get("Image").and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let state = v.get("State").and_then(|x| x.as_str()).unwrap_or("unknown").to_string();
+    let state = v.get("State").and_then(Value::as_str).map(str::trim)
+        .filter(|s| !s.is_empty()).unwrap_or("unknown").to_ascii_lowercase();
     let status = v.get("Status").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let created = v.get("Created").and_then(|x| x.as_i64()).unwrap_or(0);
     let mut ports = Vec::new();
@@ -556,6 +557,8 @@ fn map_container(v: &Value, rt: &RuntimeInfo, update: Option<bool>) -> Container
         .and_then(|x| x.as_str())
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string());
+    let path_label = |key: &str| labels?.get(key)?.as_str()
+        .map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
     let compose_service = labels
         .and_then(|l| l.get("com.docker.compose.service").or_else(|| l.get("io.podman.compose.service")))
         .and_then(|x| x.as_str())
@@ -587,6 +590,8 @@ fn map_container(v: &Value, rt: &RuntimeInfo, update: Option<bool>) -> Container
         owner: rt.owner.clone(),
         stack,
         compose_service,
+        compose_working_dir: path_label("com.docker.compose.project.working_dir"),
+        compose_config_files: path_label("com.docker.compose.project.config_files"),
         health,
         exit_code,
         command,
@@ -1818,6 +1823,49 @@ mod tests {
         assert_eq!(parse_health_from_status("Up 3 hours"), None);
         assert_eq!(parse_exit_code_from_status("Exited (137) 2 minutes ago"), Some(137));
         assert_eq!(parse_exit_code_from_status("Exited (0) 5 minutes ago"), Some(0));
+    }
+
+    #[test]
+    fn compose_paths_take_priority_over_project_names() {
+        use crate::compose::container_belongs_to_stack;
+        let rt = RuntimeInfo {
+            id: "docker-system".into(), engine: "docker".into(), scope: "system".into(),
+            owner: "root".into(), uid: Some(0), socket: "/var/run/docker.sock".into(),
+            available: true, version: None, error: None,
+        };
+        let dir = Path::new("/var/lib/dsd/stacks/site-prod");
+        let other = Path::new("/var/lib/dsd/stacks/site");
+        let mut row = json!({
+            "Names": ["/site-web-1"], "State": " Running ", "Status": "Up 5 hours (healthy)",
+            "Labels": {
+                "com.docker.compose.project": "site",
+                "com.docker.compose.project.working_dir": dir,
+                "com.docker.compose.project.config_files": dir.join("compose.yaml")
+            }
+        });
+        let c = map_container(&row, &rt, None);
+        assert_eq!(c.state, "running");
+        assert_eq!(c.health.as_deref(), Some("healthy"));
+        assert!(!serde_json::to_string(&c).unwrap().contains("/var/lib/dsd"));
+        for (working_dir, files) in [
+            (Some(dir), Some("/var/lib/dsd/stacks/site-prod/compose.yaml")),
+            (None, Some("/var/lib/dsd/stacks/site-prod/compose.yaml")),
+            (Some(dir), Some("base.yaml, compose.yaml")),
+            (Some(dir), None),
+            (Some(other), Some("/var/lib/dsd/stacks/site-prod/compose.yaml")),
+        ] {
+            row["Labels"]["com.docker.compose.project.working_dir"] = json!(working_dir);
+            row["Labels"]["com.docker.compose.project.config_files"] = json!(files);
+            let c = map_container(&row, &rt, None);
+            assert!(container_belongs_to_stack(&c, dir));
+            assert!(!container_belongs_to_stack(&c, other));
+        }
+        let podman = RuntimeInfo { engine: "podman".into(), ..rt };
+        row["Labels"] = json!({"io.podman.compose.project": "site"});
+        let c = map_container(&row, &podman, None);
+        assert!(container_belongs_to_stack(&c, other));
+        assert!(container_belongs_to_stack(&c, Path::new("/stacks/Site")));
+        assert!(!container_belongs_to_stack(&c, dir));
     }
 
     #[test]

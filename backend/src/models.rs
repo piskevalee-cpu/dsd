@@ -98,6 +98,10 @@ pub struct ContainerInfo {
     pub stack: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compose_service: Option<String>,
+    #[serde(skip)]
+    pub compose_working_dir: Option<String>,
+    #[serde(skip)]
+    pub compose_config_files: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

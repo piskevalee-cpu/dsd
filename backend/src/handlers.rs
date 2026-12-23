@@ -1114,9 +1114,12 @@ async fn verify_deployed_stack(state: &AppState, stack_name: &str) -> DeployVeri
     // Allow container entrypoints to initialize or fail fast before inspecting.
     tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
     let all = cont::list_containers(state).await;
+    let dir = compose::stack_dir(state, stack_name);
+    let dir = std::path::absolute(&dir).unwrap_or(dir);
+    let meta = compose::read_meta(&dir);
     let mine: Vec<ContainerInfo> = all
         .into_iter()
-        .filter(|c| compose::container_belongs_to_stack(c, stack_name))
+        .filter(|c| c.engine == meta.engine && compose::container_belongs_to_stack(c, &dir))
         .collect();
     let mut checks = Vec::new();
     let mut crashed_any = false;
