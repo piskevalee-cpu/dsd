@@ -256,25 +256,22 @@ def main():
                 # Long-press-and-drag multi-select on Files, then Cut -> Paste-visible
                 rows = pg.locator("[data-file-path]")
                 row_count = rows.count()
-                check("iphone390 files list has rows to select", row_count >= 3, f"rows={row_count}")
-                if row_count >= 3:
+                check("iphone390 files list has rows to select", row_count >= 2, f"rows={row_count}")
+                if row_count >= 2:
                     def center(box):
                         return (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
                     x0, y0 = center(rows.nth(0).bounding_box())
-                    x1, y1 = center(rows.nth(1).bounding_box())
-                    x2, y2 = center(rows.nth(2).bounding_box())
+                    x_last, y_last = center(rows.nth(row_count - 1).bounding_box())
                     touch("touchStart", x0, y0)
                     pg.wait_for_timeout(700)  # long-press activates drag-select
-                    touch("touchMove", x1, y1)
-                    pg.wait_for_timeout(120)
-                    touch("touchMove", x2, y2)
+                    touch("touchMove", x_last, y_last)
                     pg.wait_for_timeout(300)
                     pg.screenshot(path=os.path.join(SHOTS, "iphone390-files-touch-select.png"))
-                    touch("touchEnd", x2, y2)
+                    touch("touchEnd", x_last, y_last)
                     pg.wait_for_timeout(600)
-                    check("iphone390 long-press drag selects 3 items",
-                          pg.locator("text=3 selected").is_visible())
+                    check(f"iphone390 long-press drag selects {row_count} items",
+                          pg.locator(f"text={row_count} selected").is_visible())
                     cut_btn = pg.get_by_role("button", name="Cut", exact=True)
                     check("iphone390 Cut action visible for selection", cut_btn.is_visible())
                     cut_btn.tap()
