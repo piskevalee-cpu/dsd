@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.45] - 2026-12-23
+### Added
+- **Bottom bar on Terminal & Files, right-side drawer** (`frontend/src/components/Layout.tsx`): the mobile bottom tab bar now also appears on the full-height Terminal/Files pages (their content takes the remaining height), and the mobile navigation drawer slides in from the right — the side the pinned **More** button sits on — while the desktop sidebar stays a static left rail.
+- **Terminal virtual keys ride above the keyboard** (`frontend/src/pages/TerminalPage.tsx`): the key bar tracks the `visualViewport` keyboard inset and lifts flush over the soft keyboard (accounting for the bottom bar's height) instead of hiding behind it; on browsers that shrink the layout viewport it simply stays in flow above the keyboard.
+- **Single-row terminal virtual keys** (`frontend/src/pages/TerminalPage.tsx`): the Esc/Tab/Ctrl/Alt/cursor/symbol keys are now one horizontally swipeable 53px row instead of two stacked rows, returning ~48px to the terminal canvas.
+- **Touch multi-select in Files** (`frontend/src/pages/FilesPage.tsx`): on touch devices a single tap selects without opening the preview, a double-tap opens, taps toggle entries while a multi-selection is active, and long-press-and-drag (400ms hold, then drag with edge auto-scroll and haptics) rubber-band selects across rows/tiles — normal touch scrolling is untouched. A status-bar hint documents both gestures.
+- **Cut/paste move in Files** (`frontend/src/contexts/FileManagerContext.tsx`, `frontend/src/pages/FilesPage.tsx`): the clipboard gained a cut mode — Cut (status bar, context menu, or Ctrl+X) followed by Paste moves items via the existing move endpoint and clears the clipboard; this replaces touch-hostile HTML5 drag-and-drop as the mobile way to move files (desktop drag-and-drop unchanged).
+
+### Fixed
+- **Website** (`site/index.html`): bumped displayed version to `v0.1.45`.
+
 ## [0.1.44] - 2026-12-23
 ### Added
 - **Mobile bottom tab bar with swipeable categories** (`frontend/src/components/Layout.tsx`, `frontend/src/index.css`): on phones the primary destinations sit in a bottom bar grouped Monitor → System → Admin — swipe right-to-left on the bar to slide (animated, respects `prefers-reduced-motion`) to the next category's sections while **More** stays pinned and opens the full drawer, so every sidebar destination (incl. Power/logout) remains reachable; the bar auto-switches to the category of the current page and drags don't trigger the tab underneath (400ms click suppression). Terminal/Files keep their full-height layout without the bar.
