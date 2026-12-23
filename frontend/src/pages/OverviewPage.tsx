@@ -364,10 +364,15 @@ export function OverviewPage() {
               <Skeleton className="h-7 w-20" />
             )}
           </div>
-          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c]" title="1 / 5 / 15 minute load average">
-            {snapshot && snapshot.load_avg?.length
-              ? `Load ${snapshot.load_avg.slice(0, 3).map((n) => n.toFixed(2)).join(' · ')}`
-              : 'Load —'}
+          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[11px]" title="1 / 5 / 15 minute load average">
+            {snapshot && snapshot.load_avg?.length ? (
+              <>
+                <span className="max-sm:hidden">Load </span>
+                {snapshot.load_avg.slice(0, 3).map((n) => n.toFixed(2)).join(' · ')}
+              </>
+            ) : (
+              'Load —'
+            )}
           </p>
           <div className="mt-auto pt-4">
             <Meter value={cpuPct} color={TONE_METER[pctTone(cpuPct)]} />
@@ -388,13 +393,13 @@ export function OverviewPage() {
                 <span className="mono text-xl font-semibold leading-none sm:text-[28px] text-[#ffffff]">
                   {formatBytes(snapshot.mem_used_bytes, 1)}
                 </span>
-                <span className="text-xs text-[#8c8c8c]">/ {formatBytes(snapshot.mem_total_bytes, 1)}</span>
+                <span className="min-w-0 truncate text-xs text-[#8c8c8c] max-sm:text-[11px]">/ {formatBytes(snapshot.mem_total_bytes, 1)}</span>
               </>
             ) : (
               <Skeleton className="h-7 w-28" />
             )}
           </div>
-          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c]">
+          <p className="mt-2 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[11px]">
             {snapshot
               ? snapshot.swap_total_bytes > 0
                 ? `Swap ${formatBytes(snapshot.swap_used_bytes)} / ${formatBytes(snapshot.swap_total_bytes)}`
@@ -420,7 +425,7 @@ export function OverviewPage() {
                     {primaryDiskPct.toFixed(0)}
                   </span>
                   <span className="text-sm text-[#8c8c8c]">%</span>
-                  <span className="ml-1 truncate font-mono text-xs text-[#8c8c8c]">
+                  <span className="ml-1 min-w-0 truncate font-mono text-xs text-[#8c8c8c] max-sm:text-[11px]">
                     {formatBytes(primaryDisk.used_bytes)} / {formatBytes(primaryDisk.total_bytes)}
                   </span>
                 </>

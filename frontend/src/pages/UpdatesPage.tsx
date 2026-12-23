@@ -254,7 +254,7 @@ export function UpdatesPage() {
             <CheckCircle2 className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           )}
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Container images</p>
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Container images</p>
             <p className="mt-0.5 text-sm font-medium text-white max-sm:text-xs max-sm:leading-snug">
               {data
                 ? updatesAvailable > 0
@@ -268,8 +268,8 @@ export function UpdatesPage() {
         <Card className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
           <Package className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Host packages</p>
-            <p className="mt-0.5 truncate text-sm font-medium text-white">
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Host packages</p>
+            <p className="mt-0.5 truncate text-sm font-medium text-white max-sm:whitespace-normal max-sm:text-xs max-sm:leading-snug">
               {data
                 ? hostPkgs?.manager
                   ? `${hostPkgs.pending_count} pending · ${hostPkgs.manager}`
@@ -282,11 +282,11 @@ export function UpdatesPage() {
         <Card className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
           <Clock className="size-5 shrink-0 text-[#b3b3b3] max-sm:hidden" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8c8c8c]">Last checked</p>
+            <p className="text-xs font-medium text-[#8c8c8c] max-sm:text-[11px]">Last checked</p>
             <p className="mt-0.5 truncate text-sm font-medium text-white" title={lastChecked ? formatDateTime(lastChecked) : undefined}>
               {lastChecked ? formatRelative(lastChecked) : 'Never checked'}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-[#8c8c8c]">
+            <p className="mt-0.5 truncate text-[11px] text-[#8c8c8c] max-sm:whitespace-normal max-sm:leading-snug">
               {intervalHours > 0 ? `Auto every ${intervalHours}h` : 'Manual only'}
               {' · '}
               <Link to="/settings" className="text-[#60a5fa] hover:underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center max-sm:py-1">
