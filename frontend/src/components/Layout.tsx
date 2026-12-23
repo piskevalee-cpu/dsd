@@ -160,6 +160,9 @@ export function Layout() {
     const dy = e.changedTouches[0].clientY - start.y;
     if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     barSwiped.current = true; // suppress the tap/click that follows the drag
+    window.setTimeout(() => {
+      barSwiped.current = false;
+    }, 400);
     const next = dx < 0;
     setBarDir(next ? 'next' : 'prev');
     setBarCategory((c) => (c + (next ? 1 : -1) + BAR_GROUPS.length) % BAR_GROUPS.length);
