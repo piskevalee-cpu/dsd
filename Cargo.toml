@@ -1,6 +1,6 @@
 [package]
 name = "dsd"
-version = "0.1.43"
+version = "0.1.44"
 edition = "2021"
 description = "DSD — Dank Server Dashboard: single-binary homelab server dashboard (Docker + Podman, metrics, Tailscale, app store)"
 license = "MIT"

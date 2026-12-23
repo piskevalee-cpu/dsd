@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.44] - 2026-12-23
+### Added
+- **Mobile bottom tab bar with swipeable categories** (`frontend/src/components/Layout.tsx`, `frontend/src/index.css`): on phones the primary destinations sit in a bottom bar grouped Monitor → System → Admin — swipe right-to-left on the bar to slide (animated, respects `prefers-reduced-motion`) to the next category's sections while **More** stays pinned and opens the full drawer, so every sidebar destination (incl. Power/logout) remains reachable; the bar auto-switches to the category of the current page and drags don't trigger the tab underneath (400ms click suppression). Terminal/Files keep their full-height layout without the bar.
+- **Pull-to-refresh** (`frontend/src/components/Layout.tsx`): dragging down at the top of any scrolling page past the threshold reloads it, with a "Pull to refresh / Release to refresh" pill; touch-only and ignored inside form fields.
+- **Compact mobile density** (`frontend/src/components/Layout.tsx`, `frontend/src/components/ui.tsx`, `frontend/src/pages/OverviewPage.tsx`, `frontend/src/pages/ContainersPage.tsx`, `frontend/src/pages/UpdatesPage.tsx`, `frontend/src/pages/AlertsPage.tsx`): slimmer header/page padding, 2-column live-metric and quick-stat cards on Overview, phone-only CPU & Memory / Network chart tabs (desktop shows both), container search on its own full-width row, 3-column Updates summary strip, 2-column alert stats, and compact systemd unit rows on Infrastructure (active state + load/sub inline). The Overview Tailscale install banner is now desktop-only.
+
+### Changed
+- **Shorter Docker Hub page** (`frontend/src/pages/AppStorePage.tsx`): sticky search bar, category/official/verified filters collapsed behind a **Filters** toggle with active-count badge on phones (always visible from `md` up), swipeable single-row category chips, matched templates as a snap-scroll row, compact repo/template cards (1-line descriptions on phones, architectures hidden, whole card taps through to Details), short Import/Custom/icon-only Refresh actions on phones, and pagination repeated at the bottom of the results. CI mobile e2e (`tests/mobile_e2e.py`) now drives bottom-tab taps, the Filters toggle, the history chart tabs, a CDP touch-drag pull-to-refresh, the bottom-bar category swipe, and per-route scroll-height reporting.
+
+### Fixed
+- **Website** (`site/index.html`): bumped displayed version to `v0.1.44`.
+
 ## [0.1.43] - 2026-12-22
 ### Added
 - **GitHub / URL Docker import & GHCR tag picker** (`backend/src/collectors/appstore.rs`, `backend/src/handlers.rs`, `frontend/src/pages/AppStorePage.tsx`, `frontend/src/components/DeployWizard.tsx`): new `GET /api/appstore/github?url=...` resolves pasted GitHub repo links, GHCR package links, direct `docker-compose.yml` links, OCI refs, or public project websites (SSRF-guarded) directly into `DeployWizard` with full Podman/Docker options and inline GitHub README; `GET /api/appstore/tags` now also fetches live OCI v2 tags for `ghcr.io`, `lscr.io`, and `quay.io` packages.
