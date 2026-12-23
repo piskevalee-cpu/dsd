@@ -370,6 +370,15 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* Horizontally scrolling chip/button rows on mobile: no visible scrollbar stealing space */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .card-hover:hover {
     border-color: rgba(255, 255, 255, 0.2);
     background-color: #161616;

@@ -498,7 +498,7 @@ function ContainersTab({
             className="shrink-0 self-start xl:self-auto"
           />
 
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto pb-px max-lg:flex-nowrap lg:flex-wrap [&>*]:shrink-0">
             <select
               className="input h-8 w-auto min-w-[126px] text-xs"
               value={ownerFilter}
@@ -828,7 +828,7 @@ function ContainersTab({
               const st = statsMap[rowKey];
               const isChecked = selected.has(rowKey);
               return (
-                <Card key={rowKey} className={classNames('min-w-0 p-4', isChecked && 'border-white/[0.24] bg-[#161616]')}>
+                <Card key={rowKey} className={classNames('min-w-0 p-3 sm:p-4', isChecked && 'border-white/[0.24] bg-[#161616]')}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-2.5">
                       <input
@@ -2737,7 +2737,7 @@ function PodsTab({ runtimes }: { runtimes: RuntimeInfo[] | null }) {
             {filtered.map((pod) => {
               const status = podStatusOf(pod);
               return (
-                <Card key={keyOf(pod)} className="p-4">
+                <Card key={keyOf(pod)} className="p-3 sm:p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <span className="truncate text-sm font-semibold text-[#ffffff]">{pod.name}</span>

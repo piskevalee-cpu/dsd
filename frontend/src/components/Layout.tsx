@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { distroKey, DISTRO_LOGOS } from '../lib/distros';
 import { NotificationBell } from './NotificationControl';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -66,6 +66,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+const MOBILE_TABS: NavItem[] = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/containers', label: 'Containers', icon: Boxes },
+  { to: '/appstore', label: 'Docker Hub', icon: DockerIcon },
+  { to: '/updates', label: 'Updates', icon: RefreshCw },
+];
+
 function HeaderHostStatus() {
   const { snapshot } = useTelemetry();
   useEffect(() => {
@@ -95,10 +102,34 @@ export function Layout() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
+  const [pullOffset, setPullOffset] = useState(0);
+  const pullStartY = useRef<number | null>(null);
 
   useEffect(() => {
     setMobileOpen(false);
+    setPullOffset(0);
+    pullStartY.current = null;
   }, [location.pathname]);
+
+  // Pull-to-refresh on the page scroll area: dragging down while already at
+  // the top past the threshold reloads the page (all data refetches). Touch
+  // only, so mouse interaction is unaffected; form fields are left alone.
+  const onPullStart = (e: ReactTouchEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    const target = e.target as HTMLElement;
+    pullStartY.current =
+      el.scrollTop <= 0 && !target.closest('input, textarea, select, [contenteditable]') ? e.touches[0].clientY : null;
+  };
+  const onPullMove = (e: ReactTouchEvent<HTMLElement>) => {
+    if (pullStartY.current === null || e.currentTarget.scrollTop > 0) return;
+    setPullOffset(Math.max(0, Math.min(88, e.touches[0].clientY - pullStartY.current)));
+  };
+  const onPullEnd = () => {
+    const shouldReload = pullOffset >= 72;
+    pullStartY.current = null;
+    setPullOffset(0);
+    if (shouldReload) window.location.reload();
+  };
 
   useEffect(() => {
     try {
@@ -284,8 +315,8 @@ export function Layout() {
       <div className="flex h-full min-w-0 flex-1 flex-col bg-[#0a0a0a]">
         <header
           className={classNames(
-            'z-20 flex shrink-0 items-center gap-3 border-b border-white/[0.09] bg-[#0a0a0a] px-4 [padding-top:env(safe-area-inset-top)] sm:px-6',
-            isFullHeight ? 'min-h-12 lg:hidden' : 'min-h-14',
+            'z-20 flex shrink-0 items-center gap-3 border-b border-white/[0.09] bg-[#0a0a0a] px-3 [padding-top:env(safe-area-inset-top)] sm:px-6',
+            isFullHeight ? 'min-h-12 lg:hidden' : 'min-h-12 lg:min-h-14',
           )}
         >
           <button
@@ -306,11 +337,76 @@ export function Layout() {
             <Outlet />
           </main>
         ) : (
-          <main className="scroll-pane min-h-0 flex-1 overflow-y-auto">
-            <div key={location.pathname} className="animate-panel-in mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+          <main
+            className="scroll-pane relative min-h-0 flex-1 overflow-y-auto"
+            onTouchStart={onPullStart}
+            onTouchMove={onPullMove}
+            onTouchEnd={onPullEnd}
+            onTouchCancel={onPullEnd}
+          >
+            {pullOffset > 0 && (
+              <div
+                aria-hidden
+                className="pointer-events-none sticky top-0 z-10 flex justify-center"
+                style={{ transform: `translateY(${pullOffset - 44}px)` }}
+              >
+                <span className="inline-flex items-center gap-1.5 border border-white/[0.12] bg-[#111111] px-2.5 py-1.5 text-[11px] font-medium text-[#b3b3b3]">
+                  <RefreshCw className={classNames('size-3.5', pullOffset >= 72 && 'text-[#60a5fa]')} />
+                  {pullOffset >= 72 ? 'Release to refresh' : 'Pull to refresh'}
+                </span>
+              </div>
+            )}
+            <div
+              key={location.pathname}
+              className="animate-panel-in mx-auto w-full max-w-[1440px] p-3 pb-24 sm:p-6 lg:pb-6"
+            >
               <Outlet />
             </div>
           </main>
+        )}
+
+        {/* Mobile bottom tab bar: primary destinations one tap away; "More"
+            opens the full drawer (same sidebar as desktop) so every feature
+            stays reachable. Hidden on full-height pages (Terminal/Files)
+            whose own header keeps the drawer button. */}
+        {!isFullHeight && (
+          <nav
+            aria-label="Primary"
+            className="z-20 shrink-0 border-t border-white/[0.09] bg-[#000000] [padding-bottom:env(safe-area-inset-bottom)] lg:hidden"
+          >
+            <div className="grid grid-cols-5">
+              {MOBILE_TABS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    className={({ isActive }) =>
+                      classNames(
+                        'flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight',
+                        isActive
+                          ? 'bg-[#1a1a1a] font-semibold text-[#ffffff]'
+                          : 'font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]',
+                      )
+                    }
+                  >
+                    <Icon className="size-5 shrink-0" />
+                    <span className="max-w-full truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="More navigation"
+                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]"
+              >
+                <Menu className="size-5 shrink-0" />
+                More
+              </button>
+            </div>
+          </nav>
         )}
       </div>
 
@@ -332,7 +428,7 @@ const GlobalUploadTray = memo(function GlobalUploadTray() {
   return (
     <div
       aria-label="Uploads"
-      className="fixed bottom-3 left-3 right-3 z-50 border border-white/[0.12] bg-[#111111] [padding-bottom:env(safe-area-inset-bottom)] sm:bottom-4 sm:left-auto sm:right-4 sm:w-[360px]"
+      className="fixed bottom-[72px] left-3 right-3 z-50 border border-white/[0.12] bg-[#111111] [padding-bottom:env(safe-area-inset-bottom)] sm:left-auto sm:right-4 sm:w-[360px] lg:bottom-4"
     >
       <div className="flex items-center justify-between border-b border-white/[0.09] px-3 py-2">
         <span className="inline-flex items-center gap-2 text-xs font-medium text-white">
