@@ -189,9 +189,11 @@ export function Layout() {
     setBarCategory((c) => (c + (next ? 1 : -1) + BAR_GROUPS.length) % BAR_GROUPS.length);
   };
 
-  // Pull-to-refresh on the page scroll area: the page itself slides down,
-  // revealing a quiet text-only strip. Pulling ~1/3 of the viewport reloads.
-  // Touch only, so mouse interaction is unaffected; form fields are left alone.
+  // Pull-to-refresh on the page scroll area: the page itself slides down
+  // after a short deadzone, revealing a quiet text-only strip. Pulling ~1/3
+  // of the viewport past the deadzone reloads. Touch only, so mouse
+  // interaction is unaffected; form fields are left alone.
+  const PULL_DEADZONE = 40;
   const onPullStart = (e: ReactTouchEvent<HTMLElement>) => {
     const el = e.currentTarget;
     const target = e.target as HTMLElement;
@@ -203,7 +205,8 @@ export function Layout() {
   };
   const onPullMove = (e: ReactTouchEvent<HTMLElement>) => {
     if (pullStartY.current === null || e.currentTarget.scrollTop > 0) return;
-    setPullOffset(Math.max(0, Math.min(pullMax, e.touches[0].clientY - pullStartY.current)));
+    const dy = e.touches[0].clientY - pullStartY.current;
+    setPullOffset(dy <= PULL_DEADZONE ? 0 : Math.min(pullMax, dy - PULL_DEADZONE));
   };
   const onPullEnd = () => {
     const shouldReload = pullOffset >= pullMax * 0.9;
