@@ -26,7 +26,7 @@ ASSUME_YES=0
 DRY_RUN=0
 UNINSTALL=0
 SERVICE_MODE=auto          # auto | yes | no
-TOTAL_STEPS=10
+TOTAL_STEPS=11
 STEP_NO=0
 NEED_SUDO=0
 APT_UPDATED=0
@@ -402,11 +402,221 @@ warn_optional_deps() {
     if ! have curl; then
         warn "curl is not installed (wget fallback will be used). Note: DSD's in-GUI Tailscale installer requires curl."
     fi
-    if ! have docker && ! have podman; then
-        warn "no container engine found (docker/podman). DSD runs fine without one, but containers/stacks need it - install Docker or Podman separately to use those features."
-    fi
     if ! have systemctl; then
         warn "no systemd found (systemctl). DSD will be installed in manual mode; start it with the printed command, or add it to your init system."
+    fi
+}
+
+os_release_field() {  # $1 = key from /etc/os-release (ID, ID_LIKE, VERSION_CODENAME)
+    [ -r "$OS_RELEASE_FILE" ] || return 0
+    awk -F= -v k="$1" '
+        $1 == k {
+            v = substr($0, length(k) + 2)
+            sub(/^"/, "", v); sub(/"$/, "", v)
+            sub(/^'\''/, "", v); sub(/'\''$/, "", v)
+            print v
+            exit
+        }
+    ' "$OS_RELEASE_FILE"
+}
+
+is_dnf5() {
+    have dnf && dnf --version 2>/dev/null | head -n 1 | grep -qi 'dnf5'
+}
+
+install_docker_apt() {  # $1 = debian | ubuntu | raspbian
+    _repo_os=$1
+    _codename=$(os_release_field VERSION_CODENAME)
+    if [ -z "$_codename" ] && have lsb_release; then
+        _codename=$(lsb_release -cs 2>/dev/null || echo "")
+    fi
+    [ -n "$_codename" ] || { warn "cannot determine distro VERSION_CODENAME for Docker apt repo."; return 1; }
+    _dpkg_arch=$(dpkg --print-architecture 2>/dev/null || echo "")
+    [ -n "$_dpkg_arch" ] || { warn "cannot determine dpkg architecture for Docker apt repo."; return 1; }
+
+    # Remove conflicting distro packages if present (non-fatal).
+    for _pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do
+        # shellcheck disable=SC2086
+        run $SUDO apt-get remove -y "$_pkg" >/dev/null 2>&1 || true
+    done
+
+    if [ "$APT_UPDATED" = 0 ]; then
+        # shellcheck disable=SC2086
+        run $SUDO apt-get update || return 1
+        APT_UPDATED=1
+    fi
+    # shellcheck disable=SC2086
+    run $SUDO apt-get install -y --no-install-recommends ca-certificates curl || return 1
+    # shellcheck disable=SC2086
+    run $SUDO install -m 0755 -d /etc/apt/keyrings || return 1
+    # shellcheck disable=SC2086
+    run $SUDO curl -fsSL "https://download.docker.com/linux/$_repo_os/gpg" -o /etc/apt/keyrings/docker.asc || return 1
+    # shellcheck disable=SC2086
+    run $SUDO chmod a+r /etc/apt/keyrings/docker.asc || return 1
+
+    _src="deb [arch=$_dpkg_arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$_repo_os $_codename stable"
+    if [ "$DRY_RUN" = 1 ]; then
+        printf '[dry-run] write /etc/apt/sources.list.d/docker.list: %s\n' "$_src"
+    else
+        # shellcheck disable=SC2086
+        printf '%s\n' "$_src" | $SUDO tee /etc/apt/sources.list.d/docker.list >/dev/null || return 1
+    fi
+    # shellcheck disable=SC2086
+    run $SUDO apt-get update || return 1
+    # shellcheck disable=SC2086
+    run $SUDO apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+}
+
+install_docker_dnf() {  # $1 = fedora | rhel
+    _repo_os=$1
+    _repo_url="https://download.docker.com/linux/$_repo_os/docker-ce.repo"
+
+    # Remove old/conflicting Docker packages if present (non-fatal).
+    for _pkg in docker docker-client docker-client-latest docker-common docker-latest docker-latest-logrotate docker-logrotate docker-selinux docker-engine-selinux docker-engine; do
+        # shellcheck disable=SC2086
+        run $SUDO dnf remove -y "$_pkg" >/dev/null 2>&1 || true
+    done
+
+    # shellcheck disable=SC2086
+    run $SUDO dnf install -y dnf-plugins-core || return 1
+    if is_dnf5; then
+        # shellcheck disable=SC2086
+        run $SUDO dnf config-manager addrepo --from-repofile="$_repo_url" || return 1
+    else
+        # shellcheck disable=SC2086
+        run $SUDO dnf config-manager --add-repo "$_repo_url" || return 1
+    fi
+    # shellcheck disable=SC2086
+    run $SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+}
+
+install_docker_engine() {
+    _id=$(os_release_field ID | tr 'A-Z' 'a-z')
+    _like=$(os_release_field ID_LIKE | tr 'A-Z' 'a-z')
+    case $_id in
+        raspbian)
+            install_docker_apt raspbian
+            ;;
+        debian)
+            install_docker_apt debian
+            ;;
+        ubuntu)
+            install_docker_apt ubuntu
+            ;;
+        fedora)
+            install_docker_dnf fedora
+            ;;
+        rhel|centos|rocky|almalinux)
+            install_docker_dnf rhel
+            ;;
+        arch|archarm|cachyos|endeavouros|manjaro)
+            pm_install docker docker-compose
+            ;;
+        *)
+            if [ "$PM" = apt ]; then
+                case " $_like " in
+                    *" ubuntu "*) install_docker_apt ubuntu ;;
+                    *" raspbian "*) install_docker_apt raspbian ;;
+                    *) install_docker_apt debian ;;
+                esac
+            elif [ "$PM" = dnf ]; then
+                case " $_like " in
+                    *" fedora "*) install_docker_dnf fedora ;;
+                    *) install_docker_dnf rhel ;;
+                esac
+            elif [ "$PM" = pacman ]; then
+                pm_install docker docker-compose
+            else
+                warn "automatic Docker install is not implemented for '$_id' ($PM). Install Docker manually."
+                return 1
+            fi
+            ;;
+    esac
+}
+
+install_podman_engine() {
+    case $PM in
+        apt)
+            if [ "$APT_UPDATED" = 0 ]; then
+                # shellcheck disable=SC2086
+                run $SUDO apt-get update || return 1
+                APT_UPDATED=1
+            fi
+            # shellcheck disable=SC2086
+            run $SUDO apt-get install -y podman
+            ;;
+        dnf|yum)
+            # shellcheck disable=SC2086
+            run $SUDO "$PM" install -y podman
+            ;;
+        pacman)
+            pm_install podman
+            ;;
+        *)
+            warn "automatic Podman install is not implemented for package manager '$PM'. Install Podman manually."
+            return 1
+            ;;
+    esac
+}
+
+ensure_container_engines() {
+    detect_pm
+    _have_docker=0; have docker && _have_docker=1
+    _have_podman=0; have podman && _have_podman=1
+    if [ "$_have_docker" = 1 ] && [ "$_have_podman" = 1 ]; then
+        log "  container engines ok: docker, podman"
+        return 0
+    fi
+    if [ "$_have_docker" = 1 ]; then
+        log "  docker is already installed"
+    fi
+    if [ "$_have_podman" = 1 ]; then
+        log "  podman is already installed"
+    fi
+    if [ "$PM" = none ]; then
+        warn "no supported package manager found for automatic Docker/Podman install."
+        return 0
+    fi
+    if [ "$IS_ROOT" = 0 ] && [ -z "$SUDO" ]; then
+        warn "sudo is not available - skipping Docker/Podman installation prompts."
+        return 0
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        [ "$_have_docker" = 0 ] && log "  [dry-run] would prompt to install Docker (official repo for $(os_release_field ID || echo "$PM")) and then ask to start docker.service"
+        [ "$_have_podman" = 0 ] && log "  [dry-run] would prompt to install Podman via $PM"
+        return 0
+    fi
+
+    if [ "$_have_docker" = 0 ]; then
+        if ask_yn "  Docker is not installed. Install Docker now?" n; then
+            if install_docker_engine; then
+                log "  Docker installed successfully."
+                if have systemctl; then
+                    if ask_yn "  Start and enable the Docker service now?" y; then
+                        # shellcheck disable=SC2086
+                        if run $SUDO systemctl enable --now docker; then
+                            log "  docker.service started and enabled."
+                        else
+                            warn "failed to start docker.service - check: systemctl status docker"
+                        fi
+                    else
+                        log "  skipped starting docker.service (start later with: sudo systemctl enable --now docker)"
+                    fi
+                fi
+            else
+                warn "Docker installation failed - continuing DSD install without Docker."
+            fi
+        fi
+    fi
+
+    if [ "$_have_podman" = 0 ]; then
+        if ask_yn "  Podman is not installed. Install Podman now?" n; then
+            if install_podman_engine; then
+                log "  Podman installed successfully."
+            else
+                warn "Podman installation failed - continuing DSD install without Podman."
+            fi
+        fi
     fi
 }
 
@@ -616,7 +826,7 @@ ARCH_RAW=$(uname -m 2>/dev/null || echo unknown)
 case $ARCH_RAW in
     x86_64|amd64) ASSET_ARCH=x86_64 ;;
     aarch64|arm64) ASSET_ARCH=aarch64 ;;
-    armv7l|armhf) ASSET_ARCH=armv7 ;;
+    armv7l|armv7|armhf) ASSET_ARCH=armv7 ;;
     *)
         die "unsupported architecture: $ARCH_RAW (supported: x86_64, aarch64, armv7; i386/i686 and armv6 need a custom build - see the repository README)."
         ;;
@@ -779,6 +989,9 @@ print_logo
 
 step "Checking dependencies"
 ensure_deps
+
+step "Checking container engines (Docker / Podman)"
+ensure_container_engines
 
 step "Resolving release"
 META=""
