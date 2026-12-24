@@ -145,12 +145,19 @@ def main():
                 pg.goto(BASE + "/", wait_until="networkidle", timeout=30000)
                 pg.wait_for_timeout(900)
                 check("iphone390 top bar hidden", not pg.locator("header").is_visible())
-                check("iphone390 Power in bottom bar",
-                      pg.get_by_role("button", name="Power options").is_visible())
-                pg.get_by_role("button", name="Power options").tap()
+                check("iphone390 Power not pinned on Monitor tab",
+                      pg.get_by_role("button", name="Power options").count() == 0)
+                pg.goto(BASE + "/settings", wait_until="networkidle", timeout=30000)
+                pg.wait_for_timeout(600)
+                admin_bar = pg.get_by_role("navigation", name="Primary — Admin")
+                check("iphone390 Power in Admin bottom bar",
+                      admin_bar.get_by_role("button", name="Power options").is_visible())
+                admin_bar.get_by_role("button", name="Power options").tap()
                 check("iphone390 Power opens power options dialog",
                       pg.get_by_role("dialog", name="Power").is_visible())
                 pg.keyboard.press("Escape")
+                pg.goto(BASE + "/", wait_until="networkidle", timeout=30000)
+                pg.wait_for_timeout(600)
                 pg.get_by_role("button", name="More navigation").tap()
                 pg.wait_for_timeout(500)
                 rect = pg.evaluate("(() => { const r = document.querySelector('aside').getBoundingClientRect(); return { right: r.right, vw: window.innerWidth }; })()")

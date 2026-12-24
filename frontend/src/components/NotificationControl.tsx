@@ -23,8 +23,8 @@ function useNotificationState() {
   };
 }
 
-/** Header bell: asks for access, or toggles delivery once granted. */
-export function NotificationBell() {
+/** Header bell (or mobile bottom-bar item): asks for access, or toggles delivery once granted. */
+export function NotificationBell({ variant = 'header' }: { variant?: 'header' | 'bar' }) {
   const toast = useToast();
   const { support, permission, enabled } = useNotificationState();
   if (support === 'unsupported') return null;
@@ -57,6 +57,23 @@ export function NotificationBell() {
   const Icon = permission === 'granted' ? (enabled ? BellRing : BellOff) : Bell;
   const label =
     permission === 'granted' ? (enabled ? 'Mute system notifications' : 'Unmute system notifications') : 'Enable system notifications';
+  if (variant === 'bar') {
+    return (
+      <button
+        type="button"
+        onClick={() => void onClick()}
+        title={label}
+        aria-label={label}
+        className={classNames(
+          'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[10px] leading-tight font-medium active:bg-white/[0.06] active:text-[#ffffff] max-[375px]:text-[9px]',
+          permission === 'granted' && enabled ? 'text-[#4cc38a]' : 'text-[#8c8c8c]',
+        )}
+      >
+        <Icon className="size-5 shrink-0" />
+        <span className="max-w-full truncate">Notifications</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"

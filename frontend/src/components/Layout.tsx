@@ -225,12 +225,9 @@ export function Layout() {
 
   const sidebar = (
     <div className="flex h-full min-h-0 flex-col bg-[#000000]">
-      {/* Touch-only drawer header: notifications (from the hidden top bar) + close */}
+      {/* Touch-only drawer header: close */}
       {isTouch && (
         <div className="flex h-14 shrink-0 items-center justify-end border-b border-white/[0.09] px-3">
-          <span className="mr-auto">
-            <NotificationBell />
-          </span>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
@@ -509,17 +506,22 @@ export function Layout() {
                       </NavLink>
                     );
                   })}
+                  {barGroup.label === 'Admin' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPowerOpen(true)}
+                        aria-label="Power options"
+                        className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff] max-[375px]:text-[9px]"
+                      >
+                        <Power className="size-5 shrink-0" />
+                        <span className="max-w-full truncate">Power</span>
+                      </button>
+                      <NotificationBell variant="bar" />
+                    </>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setPowerOpen(true)}
-                aria-label="Power options"
-                className="flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-1 border-l border-white/[0.09] px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff] max-[375px]:w-12 max-[375px]:text-[9px]"
-              >
-                <Power className="size-5 shrink-0" />
-                Power
-              </button>
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
