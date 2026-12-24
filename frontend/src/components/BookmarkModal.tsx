@@ -73,9 +73,7 @@ export function BookmarkModal({
       onSaved();
       onClose();
     } catch (err) {
-      const msg = getErrorMessage(err);
-      setError(msg);
-      toast.error(editing ? 'Could not update bookmark' : 'Could not add bookmark', msg);
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }

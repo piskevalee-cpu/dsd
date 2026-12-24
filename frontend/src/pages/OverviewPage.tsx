@@ -311,9 +311,14 @@ export function OverviewPage() {
       <PageHeader
         title="Overview"
         actions={
-          <Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={() => void refreshAll()}>
-            Refresh
-          </Button>
+          <IconButton
+            tone="default"
+            size="md"
+            label="Refresh"
+            icon={RefreshCw}
+            loading={refreshing}
+            onClick={() => void refreshAll()}
+          />
         }
       />
 

@@ -199,9 +199,14 @@ export function AlertsPage() {
       title="Alerts"
       actions={
         tab !== 'bookmarks' ? (
-          <Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={() => void refresh()}>
-            Refresh
-          </Button>
+          <IconButton
+            tone="default"
+            size="md"
+            label="Refresh"
+            icon={RefreshCw}
+            loading={refreshing}
+            onClick={() => void refresh()}
+          />
         ) : undefined
       }
     />
@@ -1071,15 +1076,7 @@ function WebhooksTab({
               ))}
             </div>
           ) : webhooks.length === 0 ? (
-            <EmptyState
-              icon={Webhook}
-              title="No notification channels yet"
-              action={
-                <Button variant="primary" size="sm" icon={Plus} disabled={!canOperate} onClick={() => setModalOpen(true)}>
-                  Add First Channel
-                </Button>
-              }
-            />
+            <EmptyState icon={Webhook} title="No notification channels yet" />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
               {webhooks.map((wh) => {

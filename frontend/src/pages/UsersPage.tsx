@@ -801,9 +801,14 @@ function UserServicesDrawer({ user, onClose }: { user: HostUser; onClose: () => 
               {user.shell}
             </Badge>
           </div>
-          <Button size="sm" variant="secondary" icon={RefreshCw} loading={loading} onClick={() => void load()}>
-            Refresh
-          </Button>
+          <IconButton
+            tone="default"
+            size="sm"
+            label="Refresh"
+            icon={RefreshCw}
+            loading={loading}
+            onClick={() => void load()}
+          />
         </div>
 
         {error && <Notice tone="rose">Could not load user services: {error}</Notice>}

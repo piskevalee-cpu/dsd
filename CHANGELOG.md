@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.50] - 2026-12-24
+### Added
+- **Touch-device mobile chrome detection** (`frontend/src/components/Layout.tsx`): mobile chrome (hidden top bar, bottom bar, right-side drawer) now activates only on `(pointer: coarse) and (hover: none)` so narrow laptop windows stay in desktop mode with an auto-collapsed icon rail.
+- **Power options in mobile bottom bar** (`frontend/src/components/Layout.tsx`): removed the redundant mobile top bar across all routes, added a pinned **Power** button to the bottom bar opening the hold-to-confirm power dialog, and relocated the notification bell into the drawer header.
+- **Raspberry Pi OS distro icon** (`frontend/src/lib/distros.ts`): added the simple-icons `raspberrypi` mark (mapped for `raspbian` and `raspberrypi`).
+
+### Changed
+- **Native-style pull-to-refresh** (`frontend/src/components/Layout.tsx`): dragging down slides the actual page content down up to ~⅓ of the viewport, revealing a quiet text-only `Reload` / `Release to reload` strip with no pill or icon.
+- **Icon-only refresh buttons site-wide** (`OverviewPage`, `AlertsPage`, `AppStorePage`, `InfrastructurePage`, `TailscalePage`, `UpdatesPage`, `UsersPage`): replaced text `Refresh`/`Reload` buttons with accessible `IconButton` controls.
+- **Zero-shift tabs** (`frontend/src/components/ui.tsx`): locked tab button widths so switching active tabs never shifts neighboring tabs horizontally.
+- **Website** (`site/index.html`, `site/og.png`): simplified tab title to `dsd`, added Open Graph / Twitter share preview image (`https://dsd.pskv.cc/og.png`), removed Changelog / `install.sh` / Source links from the footer, and bumped displayed version to `v0.1.50`.
+
+### Fixed
+- **Host power & restart workflows** (`backend/src/handlers.rs`, `install.sh`): `reboot`, `poweroff`, and `restart-dsd` now schedule transient `systemd-run` units outside `dsd.service`'s cgroup (with detached `setsid` fallback and honest HTTP 500 errors on failure), and the systemd unit sets `StartLimitIntervalSec=0` so DSD retries indefinitely after boot-time bind errors.
+- **Redundant popups, CTAs, and notifications** (`ContainerResourcesTabs.tsx`, `AlertsPage.tsx`, `BookmarkModal.tsx`, `NotificationControl.tsx`, `SelfUpdateModal.tsx`, `DeployWizard.tsx`): removed duplicate empty-state CTA buttons (`Pull image`, `New volume`, `New network`, `Add First Channel`), duplicate progress spinners/status lines in `SelfUpdateModal` and `DeployWizard`, and double error/grant notifications.
+
 ## [0.1.45] - 2026-12-23
 ### Added
 - **Bottom bar on Terminal & Files, right-side drawer** (`frontend/src/components/Layout.tsx`): the mobile bottom tab bar now also appears on the full-height Terminal/Files pages (their content takes the remaining height), and the mobile navigation drawer slides in from the right — the side the pinned **More** button sits on — while the desktop sidebar stays a static left rail.

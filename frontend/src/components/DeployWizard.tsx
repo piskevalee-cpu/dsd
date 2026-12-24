@@ -797,10 +797,8 @@ export function DeployWizard({
         }
       });
     } catch (err) {
-      const msg = getErrorMessage(err);
-      setError(msg);
+      setError(getErrorMessage(err));
       setDeploying(false);
-      toast.error('Deployment failed', msg);
     }
   };
 
@@ -815,12 +813,7 @@ export function DeployWizard({
       size="xl"
       footer={
         inProgressOrResult ? (
-          deploying ? (
-            <div className="flex items-center gap-2 text-xs text-[#b3b3b3]">
-              <Spinner className="size-3.5" />
-              <span>{deployPhase || 'Deploying…'}</span>
-            </div>
-          ) : deployOutcome?.ok && !deployOutcome.crashed ? (
+          deploying ? undefined : deployOutcome?.ok && !deployOutcome.crashed ? (
             <>
               <Button variant="ghost" onClick={onClose}>
                 Close

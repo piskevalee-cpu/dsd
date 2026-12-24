@@ -972,6 +972,9 @@ UNIT_TEXT=$(cat <<EOF
 Description=DSD - Dank Server Dashboard
 After=network-online.target
 Wants=network-online.target
+# Keep retrying every RestartSec if bind() fails while the network/interface
+# is still coming up after a reboot (default start-limit would give up for good).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -1006,6 +1009,7 @@ systemd.services.dsd = {
   after = [ "network-online.target" ];
   wants = [ "network-online.target" ];
   wantedBy = [ "multi-user.target" ];
+  startLimitIntervalSec = 0;
   serviceConfig = {
     Type = "simple";
     ExecStart = "$PREFIX/dsd --host $BIND_HOST --port $PORT --db $STATE_DIR/dsd.db --stacks-dir $STATE_DIR/stacks";

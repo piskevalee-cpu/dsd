@@ -650,9 +650,14 @@ function UnitLogsModal({
       footer={
         <>
           <CopyButton text={(lines ?? []).join('\n')} label="Copy logs" variant="secondary" size="md" />
-          <Button variant="secondary" icon={RefreshCw} loading={loading} onClick={() => setReloadKey((k) => k + 1)}>
-            Refresh
-          </Button>
+          <IconButton
+            tone="default"
+            size="md"
+            label="Refresh"
+            icon={RefreshCw}
+            loading={loading}
+            onClick={() => setReloadKey((k) => k + 1)}
+          />
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
@@ -863,9 +868,14 @@ function ProxmoxTab() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" icon={RefreshCw} loading={refreshing} onClick={refresh}>
-                Refresh
-              </Button>
+              <IconButton
+                tone="default"
+                size="sm"
+                label="Refresh"
+                icon={RefreshCw}
+                loading={refreshing}
+                onClick={refresh}
+              />
               <Button variant="secondary" size="sm" icon={KeyRound} onClick={() => setEditing(true)}>
                 Edit credentials
               </Button>

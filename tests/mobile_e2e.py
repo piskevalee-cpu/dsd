@@ -144,7 +144,14 @@ def main():
                 # sidebar tap-drive + navigation
                 pg.goto(BASE + "/", wait_until="networkidle", timeout=30000)
                 pg.wait_for_timeout(900)
-                pg.tap('[aria-label="Open navigation"]')
+                check("iphone390 top bar hidden", not pg.locator("header").is_visible())
+                check("iphone390 Power in bottom bar",
+                      pg.get_by_role("button", name="Power options").is_visible())
+                pg.get_by_role("button", name="Power options").tap()
+                check("iphone390 Power opens power options dialog",
+                      pg.get_by_role("dialog", name="Power").is_visible())
+                pg.keyboard.press("Escape")
+                pg.get_by_role("button", name="More navigation").tap()
                 pg.wait_for_timeout(500)
                 rect = pg.evaluate("(() => { const r = document.querySelector('aside').getBoundingClientRect(); return { right: r.right, vw: window.innerWidth }; })()")
                 check("iphone390 sidebar opens on tap (from right)", abs(rect["right"] - rect["vw"]) <= 1, f"aside.right={rect['right']} vw={rect['vw']}")
@@ -224,7 +231,7 @@ def main():
                 system_bar.get_by_role("link", name="Alerts").tap()
                 pg.wait_for_timeout(1200)
                 check("iphone390 swiped bar item tap reaches /alerts", pg.url.rstrip("/").endswith("/alerts"), pg.url)
-                pg.tap('[aria-label="Open navigation"]')
+                pg.get_by_role("button", name="More navigation").tap()
                 pg.wait_for_timeout(500)
                 pg.tap("text=Overview")
                 pg.wait_for_timeout(1200)
@@ -280,7 +287,7 @@ def main():
                           pg.get_by_role("button", name="Paste").is_visible())
                     pg.screenshot(path=os.path.join(SHOTS, "iphone390-files-after-cut.png"))
 
-                pg.tap('[aria-label="Open navigation"]')
+                pg.get_by_role("button", name="More navigation").tap()
                 pg.wait_for_timeout(500)
                 pg.tap("text=Overview")
                 pg.wait_for_timeout(1200)

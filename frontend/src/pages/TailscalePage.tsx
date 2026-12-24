@@ -31,6 +31,7 @@ import {
   CopyButton,
   EmptyState,
   Field,
+  IconButton,
   Notice,
   PageHeader,
   Skeleton,
@@ -359,9 +360,14 @@ export function TailscalePage() {
       <PageHeader
         title="Tailscale Tunnel"
         actions={
-          <Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={() => void manualRefresh()}>
-            Refresh
-          </Button>
+          <IconButton
+            tone="default"
+            size="md"
+            label="Refresh"
+            icon={RefreshCw}
+            loading={refreshing}
+            onClick={() => void manualRefresh()}
+          />
         }
       />
 

@@ -496,12 +496,17 @@ export function Tabs<T extends string>({
             {Icon && (
               <Icon
                 className={classNames(
-                  'size-4 transition-colors duration-120 ease-out',
+                  'size-4 shrink-0 transition-colors duration-120 ease-out',
                   isActive ? 'text-[#ffffff]' : 'text-[#8c8c8c]',
                 )}
               />
             )}
-            {tab.label}
+            <span className="inline-grid">
+              <span className="col-start-1 row-start-1" aria-hidden="true" style={{ fontWeight: 600, visibility: 'hidden' }}>
+                {tab.label}
+              </span>
+              <span className="col-start-1 row-start-1">{tab.label}</span>
+            </span>
             {tab.count !== undefined && (
               <span
                 className={classNames(

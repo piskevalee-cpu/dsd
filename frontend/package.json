@@ -1,7 +1,7 @@
 {
   "name": "dsd-frontend",
   "private": true,
-  "version": "0.1.45",
+  "version": "0.1.50",
   "type": "module",
   "scripts": {
     "dev": "vite",

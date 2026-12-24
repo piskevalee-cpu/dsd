@@ -260,17 +260,7 @@ export function ImagesTab({ runtimes }: { runtimes: RuntimeInfo[] | null }) {
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}
         </Card>
       ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={ImageIcon}
-          title="No images found"
-          action={
-            availableRuntimes.length > 0 ? (
-              <Button size="sm" variant="primary" icon={Download} onClick={() => setPullOpen(true)}>
-                Pull image
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState icon={ImageIcon} title="No images found" />
       ) : (
         <>
           <Card className="hidden overflow-hidden md:block">
@@ -486,17 +476,7 @@ export function VolumesTab({ runtimes }: { runtimes: RuntimeInfo[] | null }) {
       {loading && !volumes ? (
         <Card className="space-y-2 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}</Card>
       ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={HardDrive}
-          title="No volumes found"
-          action={
-            availableRuntimes.length > 0 ? (
-              <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateOpen(true)}>
-                New volume
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState icon={HardDrive} title="No volumes found" />
       ) : (
         <>
           <Card className="hidden overflow-hidden md:block">
@@ -681,17 +661,7 @@ export function NetworksTab({ runtimes }: { runtimes: RuntimeInfo[] | null }) {
       {loading && !networks ? (
         <Card className="space-y-2 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}</Card>
       ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={Network}
-          title="No networks found"
-          action={
-            availableRuntimes.length > 0 ? (
-              <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateOpen(true)}>
-                New network
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState icon={Network} title="No networks found" />
       ) : (
         <>
           <Card className="hidden overflow-hidden md:block">

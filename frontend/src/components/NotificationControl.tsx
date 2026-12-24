@@ -44,7 +44,6 @@ export function NotificationBell() {
     if (permission !== 'granted') {
       const res = await requestNotificationAccess();
       if (res === 'granted') {
-        toast.success('Notifications enabled', 'Alerts, warnings and errors will appear as system notifications.');
         sendSystemNotification('DSD notifications enabled', 'You will be notified of alerts and errors.', { force: true });
       } else {
         toast.info('Notifications not enabled');

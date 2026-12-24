@@ -18,6 +18,7 @@ import {
   Card,
   EmptyState,
   EngineBadge,
+  IconButton,
   Notice,
   PageHeader,
   SectionTitle,
@@ -220,9 +221,14 @@ export function UpdatesPage() {
         title="Updates"
         actions={
           <>
-            <Button variant="secondary" icon={RefreshCw} loading={loading && !data} onClick={() => void load()}>
-              Reload
-            </Button>
+            <IconButton
+              tone="default"
+              size="md"
+              label="Reload"
+              icon={RefreshCw}
+              loading={loading && !data}
+              onClick={() => void load()}
+            />
             <Button variant="primary" icon={RefreshCw} loading={checking} onClick={() => void checkNow()}>
               {checking ? 'Checking registries…' : 'Check for Updates'}
             </Button>

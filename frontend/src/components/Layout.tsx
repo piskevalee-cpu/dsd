@@ -124,9 +124,30 @@ export function Layout() {
       return false;
     }
   });
+  const [isTouch, setIsTouch] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+  });
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse) and (hover: none)');
+    const onMq = (e: MediaQueryListEvent) => setIsTouch(e.matches);
+    const onResize = () => setIsNarrow(window.innerWidth < 1024);
+    mq.addEventListener('change', onMq);
+    window.addEventListener('resize', onResize);
+    return () => {
+      mq.removeEventListener('change', onMq);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+  const sidebarCollapsed = !isTouch && (collapsed || isNarrow);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const [pullOffset, setPullOffset] = useState(0);
+  const [pulling, setPulling] = useState(false);
+  const [pullMax, setPullMax] = useState(0);
   const pullStartY = useRef<number | null>(null);
   const [barCategory, setBarCategory] = useState(0);
   const [barDir, setBarDir] = useState<'next' | 'prev'>('next');
@@ -168,22 +189,26 @@ export function Layout() {
     setBarCategory((c) => (c + (next ? 1 : -1) + BAR_GROUPS.length) % BAR_GROUPS.length);
   };
 
-  // Pull-to-refresh on the page scroll area: dragging down while already at
-  // the top past the threshold reloads the page (all data refetches). Touch
-  // only, so mouse interaction is unaffected; form fields are left alone.
+  // Pull-to-refresh on the page scroll area: the page itself slides down,
+  // revealing a quiet text-only strip. Pulling ~1/3 of the viewport reloads.
+  // Touch only, so mouse interaction is unaffected; form fields are left alone.
   const onPullStart = (e: ReactTouchEvent<HTMLElement>) => {
     const el = e.currentTarget;
     const target = e.target as HTMLElement;
-    pullStartY.current =
-      el.scrollTop <= 0 && !target.closest('input, textarea, select, [contenteditable]') ? e.touches[0].clientY : null;
+    if (el.scrollTop <= 0 && !target.closest('input, textarea, select, [contenteditable]')) {
+      pullStartY.current = e.touches[0].clientY;
+      setPullMax(Math.round(window.innerHeight / 3));
+      setPulling(true);
+    }
   };
   const onPullMove = (e: ReactTouchEvent<HTMLElement>) => {
     if (pullStartY.current === null || e.currentTarget.scrollTop > 0) return;
-    setPullOffset(Math.max(0, Math.min(88, e.touches[0].clientY - pullStartY.current)));
+    setPullOffset(Math.max(0, Math.min(pullMax, e.touches[0].clientY - pullStartY.current)));
   };
   const onPullEnd = () => {
-    const shouldReload = pullOffset >= 72;
+    const shouldReload = pullOffset >= pullMax * 0.9;
     pullStartY.current = null;
+    setPulling(false);
     setPullOffset(0);
     if (shouldReload) window.location.reload();
   };
@@ -200,17 +225,22 @@ export function Layout() {
 
   const sidebar = (
     <div className="flex h-full min-h-0 flex-col bg-[#000000]">
-      {/* Mobile-only close header */}
-      <div className="flex h-14 shrink-0 items-center justify-end border-b border-white/[0.09] px-3 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(false)}
-          className="p-2.5 text-[#8c8c8c] transition-colors duration-120 ease-out hover:bg-white/[0.06] hover:text-[#ffffff]"
-          aria-label="Close navigation"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+      {/* Touch-only drawer header: notifications (from the hidden top bar) + close */}
+      {isTouch && (
+        <div className="flex h-14 shrink-0 items-center justify-end border-b border-white/[0.09] px-3">
+          <span className="mr-auto">
+            <NotificationBell />
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="p-2.5 text-[#8c8c8c] transition-colors duration-120 ease-out hover:bg-white/[0.06] hover:text-[#ffffff]"
+            aria-label="Close navigation"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
 
       {/* Navigation with minimal color/border transition */}
       <nav className="scroll-pane min-h-0 flex-1 overflow-y-auto px-3 py-4">
@@ -221,27 +251,29 @@ export function Layout() {
                 <div
                   className={classNames(
                     'mb-2 flex items-center gap-2',
-                    collapsed ? 'lg:justify-center lg:px-0' : 'justify-between px-2.5',
+                    sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-2.5',
                   )}
                 >
-                  <p className={classNames('text-xs font-semibold text-[#8c8c8c]', collapsed && 'lg:hidden')}>
+                  <p className={classNames('text-xs font-semibold text-[#8c8c8c]', sidebarCollapsed && 'hidden')}>
                     {group.label}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setCollapsed((c) => !c)}
-                    className="hidden size-6 shrink-0 items-center justify-center text-[#8c8c8c] transition-colors duration-120 ease-out hover:bg-white/[0.06] hover:text-[#ffffff] lg:inline-flex"
-                    title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  >
-                    {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronLeft className="size-3.5" />}
-                  </button>
+                  {!isTouch && (
+                    <button
+                      type="button"
+                      onClick={() => setCollapsed((c) => !c)}
+                      className="inline-flex size-6 shrink-0 items-center justify-center text-[#8c8c8c] transition-colors duration-120 ease-out hover:bg-white/[0.06] hover:text-[#ffffff]"
+                      title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                      aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                    >
+                      {sidebarCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronLeft className="size-3.5" />}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p
                   className={classNames(
                     'mb-2 px-2.5 text-xs font-semibold text-[#8c8c8c]',
-                    collapsed && 'lg:hidden',
+                    sidebarCollapsed && 'hidden',
                   )}
                 >
                   {group.label}
@@ -256,11 +288,12 @@ export function Layout() {
                       key={item.to}
                       to={item.to}
                       end={item.to === '/'}
-                      title={collapsed ? item.label : undefined}
+                      title={sidebarCollapsed ? item.label : undefined}
                       className={({ isActive }) =>
                         classNames(
-                          'group flex h-11 items-center gap-2.5 border px-2.5 text-[13px] transition-[background-color,border-color,color] duration-120 ease-out lg:h-8',
-                          collapsed && 'lg:justify-center lg:px-0',
+                          'group flex items-center gap-2.5 border px-2.5 text-[13px] transition-[background-color,border-color,color] duration-120 ease-out',
+                          isTouch ? 'h-11' : 'h-8',
+                          sidebarCollapsed && 'justify-center px-0',
                           isActive
                             ? 'border-white/[0.1] bg-[#1a1a1a] font-semibold text-[#ffffff]'
                             : 'border-transparent font-medium text-[#b3b3b3] hover:bg-white/[0.04] hover:text-[#ffffff]',
@@ -275,12 +308,12 @@ export function Layout() {
                               isActive ? 'text-[#ffffff]' : 'text-[#8c8c8c] group-hover:text-[#ffffff]',
                             )}
                           />
-                          <span className={classNames('truncate', collapsed && 'lg:hidden')}>{item.label}</span>
+                          <span className={classNames('truncate', sidebarCollapsed && 'hidden')}>{item.label}</span>
                           {item.to === '/alerts' && activeAlerts > 0 && (
                             <span
                               className={classNames(
                                 'mono ml-auto text-xs font-semibold text-[#f59ea0]',
-                                collapsed && 'lg:hidden',
+                                sidebarCollapsed && 'hidden',
                               )}
                             >
                               {activeAlerts}
@@ -298,14 +331,15 @@ export function Layout() {
                       setMobileOpen(false);
                       setPowerOpen(true);
                     }}
-                    title={collapsed ? 'Power' : undefined}
+                    title={sidebarCollapsed ? 'Power' : undefined}
                     className={classNames(
-                      'group flex h-11 w-full items-center gap-2.5 border border-transparent px-2.5 text-[13px] font-medium text-[#b3b3b3] transition-[background-color,border-color,color] duration-120 ease-out hover:bg-white/[0.04] hover:text-[#ffffff] lg:h-8',
-                      collapsed && 'lg:justify-center lg:px-0',
+                      'group flex w-full items-center gap-2.5 border border-transparent px-2.5 text-[13px] font-medium text-[#b3b3b3] transition-[background-color,border-color,color] duration-120 ease-out hover:bg-white/[0.04] hover:text-[#ffffff]',
+                      isTouch ? 'h-11' : 'h-8',
+                      sidebarCollapsed && 'justify-center px-0',
                     )}
                   >
                     <Power className="size-4 shrink-0 text-[#8c8c8c] transition-colors duration-120 ease-out group-hover:text-[#ffffff]" />
-                    <span className={classNames('truncate', collapsed && 'lg:hidden')}>Power</span>
+                    <span className={classNames('truncate', sidebarCollapsed && 'hidden')}>Power</span>
                   </button>
                 )}
               </div>
@@ -319,13 +353,13 @@ export function Layout() {
         <div
           className={classNames(
             'flex items-center gap-2 px-2 py-1',
-            collapsed && 'lg:justify-center lg:px-0',
+            sidebarCollapsed && 'justify-center px-0',
           )}
         >
           <p
             className={classNames(
               'min-w-0 flex-1 truncate text-[13px] font-semibold text-[#ffffff]',
-              collapsed && 'lg:hidden',
+              sidebarCollapsed && 'hidden',
             )}
           >
             {user?.username}
@@ -348,22 +382,28 @@ export function Layout() {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[#0a0a0a] text-[#ffffff]">
-      {/* Mobile backdrop */}
-      {mobileOpen && (
+      {/* Touch-only drawer backdrop */}
+      {isTouch && mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/70 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/70"
           onClick={() => setMobileOpen(false)}
           aria-hidden
         />
       )}
 
-      {/* Sidebar (on mobile it slides in from the right, the side the
-          bottom bar's "More" button sits on; on lg+ it is the static left rail) */}
+      {/* Sidebar (touch devices: slide-out drawer from right; desktop: static left rail) */}
       <aside
         className={classNames(
-          'fixed inset-y-0 right-0 z-40 w-60 border-l border-white/[0.09] bg-[#000000] transition-[transform,width] duration-180 ease-out lg:left-0 lg:right-auto lg:static lg:z-auto lg:translate-x-0 lg:border-l-0 lg:border-r',
-          mobileOpen ? 'translate-x-0' : 'translate-x-full',
-          collapsed ? 'lg:w-16' : 'lg:w-60',
+          'z-40 bg-[#000000] transition-[transform,width] duration-180 ease-out',
+          isTouch
+            ? classNames(
+                'fixed inset-y-0 right-0 w-60 border-l border-white/[0.09]',
+                mobileOpen ? 'translate-x-0' : 'translate-x-full',
+              )
+            : classNames(
+                'static z-auto shrink-0 border-r border-white/[0.09]',
+                sidebarCollapsed ? 'w-16' : 'w-60',
+              ),
         )}
       >
         {sidebar}
@@ -371,24 +411,13 @@ export function Layout() {
 
       {/* Main workspace column */}
       <div className="flex h-full min-w-0 flex-1 flex-col bg-[#0a0a0a]">
-        <header
-          className={classNames(
-            'z-20 flex shrink-0 items-center gap-3 border-b border-white/[0.09] bg-[#0a0a0a] px-3 [padding-top:env(safe-area-inset-top)] sm:px-6',
-            isFullHeight ? 'min-h-12 lg:hidden' : 'min-h-12 lg:min-h-14',
-          )}
-        >
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="-ml-2 p-2.5 text-[#b3b3b3] transition-colors duration-120 ease-out hover:bg-white/[0.06] hover:text-[#ffffff] lg:hidden"
-            aria-label="Open navigation"
-          >
-            <Menu className="size-4" />
-          </button>
-
-          <HeaderHostStatus />
-          <NotificationBell />
-        </header>
+        {/* Desktop-only top bar; touch devices use the bottom bar + right-side drawer */}
+        {!isTouch && (
+          <header className="z-20 flex min-h-14 shrink-0 items-center gap-3 border-b border-white/[0.09] bg-[#0a0a0a] px-3 [padding-top:env(safe-area-inset-top)] sm:px-6">
+            <HeaderHostStatus />
+            <NotificationBell />
+          </header>
+        )}
 
         {isFullHeight ? (
           <main className="min-h-0 flex-1 overflow-hidden">
@@ -405,18 +434,25 @@ export function Layout() {
             {pullOffset > 0 && (
               <div
                 aria-hidden
-                className="pointer-events-none sticky top-0 z-10 flex justify-center"
-                style={{ transform: `translateY(${pullOffset - 44}px)` }}
+                className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center"
+                style={{
+                  height: pullOffset,
+                  paddingTop: Math.max(16, pullOffset * 0.36),
+                  opacity: Math.min(1, pullOffset / 80),
+                }}
               >
-                <span className="inline-flex items-center gap-1.5 border border-white/[0.12] bg-[#111111] px-2.5 py-1.5 text-[11px] font-medium text-[#b3b3b3]">
-                  <RefreshCw className={classNames('size-3.5', pullOffset >= 72 && 'text-[#60a5fa]')} />
-                  {pullOffset >= 72 ? 'Release to refresh' : 'Pull to refresh'}
+                <span className="text-[11px] font-medium text-[#8c8c8c]">
+                  {pullOffset >= pullMax * 0.9 ? 'Release to reload' : 'Reload'}
                 </span>
               </div>
             )}
             <div
               key={location.pathname}
-              className="animate-panel-in mx-auto w-full max-w-[1440px] p-3 pb-24 sm:p-6 lg:pb-6"
+              className={classNames(
+                'animate-panel-in mx-auto w-full max-w-[1440px] p-3 pb-24 sm:p-6 lg:pb-6',
+                !pulling && 'transition-[transform] duration-200 ease-out',
+              )}
+              style={pullOffset > 0 ? { transform: `translateY(${pullOffset}px)` } : undefined}
             >
               <Outlet />
             </div>
@@ -430,10 +466,10 @@ export function Layout() {
             desktop) so every feature stays reachable. Also shown on
             full-height pages (Terminal/Files) — the flex column gives
             their content (flex-1 main) the remaining height. */}
-        <>
+        {isTouch && (
           <nav
             aria-label={`Primary — ${barGroup.label}`}
-            className="z-20 shrink-0 border-t border-white/[0.09] bg-[#000000] [padding-bottom:env(safe-area-inset-bottom)] lg:hidden"
+            className="z-20 shrink-0 border-t border-white/[0.09] bg-[#000000] [padding-bottom:env(safe-area-inset-bottom)]"
           >
             <div className="flex">
               <div
@@ -461,7 +497,7 @@ export function Layout() {
                         end={item.to === '/'}
                         className={({ isActive }) =>
                           classNames(
-                            'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px] leading-tight',
+                            'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[10px] leading-tight max-[375px]:text-[9px]',
                             isActive
                               ? 'bg-[#1a1a1a] font-semibold text-[#ffffff]'
                               : 'font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]',
@@ -477,16 +513,25 @@ export function Layout() {
               </div>
               <button
                 type="button"
+                onClick={() => setPowerOpen(true)}
+                aria-label="Power options"
+                className="flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-1 border-l border-white/[0.09] px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff] max-[375px]:w-12 max-[375px]:text-[9px]"
+              >
+                <Power className="size-5 shrink-0" />
+                Power
+              </button>
+              <button
+                type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="More navigation"
-                className="flex min-h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-white/[0.09] px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff]"
+                className="flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-1 border-l border-white/[0.09] px-1 text-[10px] leading-tight font-medium text-[#8c8c8c] active:bg-white/[0.06] active:text-[#ffffff] max-[375px]:w-12 max-[375px]:text-[9px]"
               >
                 <Menu className="size-5 shrink-0" />
                 More
               </button>
             </div>
           </nav>
-        </>
+        )}
       </div>
 
       <PowerModal open={powerOpen} onClose={() => setPowerOpen(false)} />

@@ -3,7 +3,6 @@ import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { api, errStatus, getErrorMessage } from '../lib/api';
 import type { Health, SelfUpdateApplyResponse, SelfUpdateStatus } from '../types';
 import { Badge, Button, Modal, Notice, Spinner, buttonClasses } from './ui';
-import { useToast } from './Toast';
 
 function normalizeVersion(version: string | null | undefined): string {
   return (version ?? '').trim().replace(/^v/i, '');
@@ -57,7 +56,6 @@ export async function applySelfUpdate(
 }
 
 export function SelfUpdateModal({ isAdmin }: { isAdmin: boolean }) {
-  const toast = useToast();
   const [status, setStatus] = useState<SelfUpdateStatus | null>(null);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
@@ -122,9 +120,7 @@ export function SelfUpdateModal({ isAdmin }: { isAdmin: boolean }) {
       setStatus(res);
       setDismissedVersion(latestVersion);
     } catch (err) {
-      const msg = getErrorMessage(err);
-      setError(msg);
-      toast.error('Could not skip this update', msg);
+      setError(getErrorMessage(err));
     } finally {
       setSkipping(false);
     }
@@ -140,9 +136,7 @@ export function SelfUpdateModal({ isAdmin }: { isAdmin: boolean }) {
     } catch (err) {
       pollStartedRef.current = false;
       setApplying(false);
-      const msg = getErrorMessage(err);
-      setError(msg);
-      toast.error('Could not start the update', msg);
+      setError(getErrorMessage(err));
     }
   };
 
@@ -157,12 +151,7 @@ export function SelfUpdateModal({ isAdmin }: { isAdmin: boolean }) {
       icon={RefreshCw}
       title="Update Available for DSD"
       footer={
-        showProgress ? (
-          <span className="inline-flex items-center gap-2 text-xs text-[#b3b3b3]">
-            <Spinner className="size-3.5" />
-            Downloading &amp; restarting DSD…
-          </span>
-        ) : (
+        showProgress ? undefined : (
           <>
             {isAdmin && (
               <Button variant="secondary" onClick={() => void handleSkip()} loading={skipping} disabled={busy}>

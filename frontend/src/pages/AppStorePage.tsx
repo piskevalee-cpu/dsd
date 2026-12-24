@@ -43,6 +43,7 @@ import {
   Drawer,
   EmptyState,
   Field,
+  IconButton,
   Modal,
   Notice,
   PageHeader,
@@ -558,9 +559,14 @@ export function AppStorePage() {
               <span className="max-sm:hidden">Custom image</span>
             </Button>
             {tab === 'hub' && (
-              <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={() => void fetchHub(true)} aria-label="Refresh Docker Hub results">
-                <span className="max-sm:hidden">Refresh</span>
-              </Button>
+              <IconButton
+                tone="default"
+                size="sm"
+                label="Refresh Docker Hub results"
+                icon={RefreshCw}
+                loading={loading}
+                onClick={() => void fetchHub(true)}
+              />
             )}
           </div>
         }

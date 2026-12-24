@@ -1463,17 +1463,51 @@ pub async fn settings_put(State(state): State<AppState>, headers: HeaderMap, Jso
     Ok(ok_json(v))
 }
 
+/// Schedule a host power action outside dsd.service's cgroup.
+///
+/// Spawning `systemctl reboot` as a direct child of dsd.service races with
+/// systemd stopping that unit's cgroup during shutdown: the child can be
+/// SIGTERM'd before it finishes talking to PID 1, silently aborting the
+/// reboot. `systemd-run --on-active=1s` creates a transient unit outside our
+/// cgroup; if unavailable, detach with `setsid` so the command survives.
+pub(crate) async fn trigger_power_action(action: &'static str) -> Result<(), String> {
+    let unit = format!("dsd-power-{}-{}", action, uuid::Uuid::new_v4().simple());
+    let mut cmd = util::maybe_sudo(
+        "systemd-run",
+        &["--unit", &unit, "--collect", "--on-active=1s", "/bin/systemctl", action],
+    );
+    let (_stdout, stderr, ok) = util::run_capture(&mut cmd, 10).await;
+    if ok {
+        return Ok(());
+    }
+    tracing::warn!("systemd-run unavailable for {action} ({stderr}); falling back to detached systemctl");
+    let power_cmd = if util::is_root() {
+        format!("/bin/systemctl {action}")
+    } else {
+        format!("sudo -n /bin/systemctl {action}")
+    };
+    let mut fb = tokio::process::Command::new("setsid");
+    fb.arg("/bin/sh")
+        .arg("-c")
+        .arg(format!("sleep 1; exec {power_cmd}"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    fb.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("failed to schedule {action}: {e}"))
+}
+
 /// Reboot the host (admin only).
 pub async fn system_reboot(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let user = state.require(&headers, "admin")?;
     if let Some(u) = &user {
         state.db.audit(&u.username, "system-reboot", "");
     }
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        let mut cmd = util::maybe_sudo("systemctl", &["reboot"]);
-        let _ = cmd.spawn();
-    });
+    if let Err(err) = trigger_power_action("reboot").await {
+        tracing::warn!("reboot failed to schedule: {err}");
+        return Err(ApiErr::internal(format!("Reboot failed: {err}")));
+    }
     Ok(ok_json(json!({ "ok": true, "message": "Reboot initiated" })))
 }
 
@@ -1483,12 +1517,60 @@ pub async fn system_poweroff(State(state): State<AppState>, headers: HeaderMap) 
     if let Some(u) = &user {
         state.db.audit(&u.username, "system-poweroff", "");
     }
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        let mut cmd = util::maybe_sudo("systemctl", &["poweroff"]);
-        let _ = cmd.spawn();
-    });
+    if let Err(err) = trigger_power_action("poweroff").await {
+        tracing::warn!("poweroff failed to schedule: {err}");
+        return Err(ApiErr::internal(format!("Power off failed: {err}")));
+    }
     Ok(ok_json(json!({ "ok": true, "message": "Power off initiated" })))
+}
+
+/// Schedule a 10s delayed DSD restart outside its own cgroup (or detached
+/// re-exec in standalone mode) so stopping dsd.service cannot kill the sleeper.
+pub(crate) async fn trigger_restart_dsd() -> Result<(), String> {
+    let mut check = tokio::process::Command::new("systemctl");
+    check.args(["is-active", "dsd.service"]);
+    let (_o, _e, active) = util::run_capture(&mut check, 5).await;
+    if active {
+        let unit = format!("dsd-delayed-restart-{}", uuid::Uuid::new_v4().simple());
+        let mut cmd = util::maybe_sudo(
+            "systemd-run",
+            &[
+                "--unit",
+                &unit,
+                "--collect",
+                "--on-active=1s",
+                "/bin/sh",
+                "-c",
+                "systemctl stop dsd.service; sleep 10; systemctl start dsd.service",
+            ],
+        );
+        let (_o, _e, ok) = util::run_capture(&mut cmd, 10).await;
+        if !ok {
+            // Fallback if systemd-run is unavailable so DSD never stays permanently stopped.
+            tracing::warn!("systemd-run unavailable; falling back to systemctl restart dsd.service");
+            let mut fb = util::maybe_sudo("systemctl", &["restart", "dsd.service"]);
+            let _ = fb.spawn();
+        }
+        return Ok(());
+    }
+    // Standalone/manual mode fallback: detach, stop current PID, wait 10s, re-exec.
+    let exe = std::env::current_exe().map_err(|e| format!("cannot locate dsd executable: {e}"))?;
+    let pid = std::process::id().to_string();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut cmd = tokio::process::Command::new("setsid");
+    cmd.arg("/bin/sh")
+        .arg("-c")
+        .arg("pid=\"$1\"; shift; kill -TERM \"$pid\" 2>/dev/null || true; sleep 10; exec \"$@\"")
+        .arg("_")
+        .arg(&pid)
+        .arg(exe)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("failed to schedule standalone restart: {e}"))
 }
 
 /// Stop DSD completely, wait 10 seconds, then start it again (admin only).
@@ -1497,51 +1579,10 @@ pub async fn system_restart_dsd(State(state): State<AppState>, headers: HeaderMa
     if let Some(u) = &user {
         state.db.audit(&u.username, "system-restart-dsd", "");
     }
-    tokio::spawn(async move {
+    tokio::spawn(async {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        let mut check = tokio::process::Command::new("systemctl");
-        check.args(["is-active", "dsd.service"]);
-        let (_o, _e, active) = util::run_capture(&mut check, 5).await;
-        if active {
-            // Run outside dsd.service's cgroup so stopping the unit does not kill the sleeper.
-            let unit = format!("dsd-delayed-restart-{}", uuid::Uuid::new_v4().simple());
-            let mut cmd = util::maybe_sudo(
-                "systemd-run",
-                &[
-                    "--unit",
-                    &unit,
-                    "--collect",
-                    "--on-active=1s",
-                    "/bin/sh",
-                    "-c",
-                    "systemctl stop dsd.service; sleep 10; systemctl start dsd.service",
-                ],
-            );
-            let (_o, _e, ok) = util::run_capture(&mut cmd, 10).await;
-            if !ok {
-                // Fallback if systemd-run is unavailable so DSD never stays permanently stopped.
-                tracing::warn!("systemd-run unavailable; falling back to systemctl restart dsd.service");
-                let mut fb = util::maybe_sudo("systemctl", &["restart", "dsd.service"]);
-                let _ = fb.spawn();
-            }
-            return;
-        }
-        // Standalone/manual mode fallback: detach, stop current PID, wait 10s, re-exec.
-        if let Ok(exe) = std::env::current_exe() {
-            let pid = std::process::id().to_string();
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            let mut cmd = tokio::process::Command::new("setsid");
-            cmd.arg("/bin/sh")
-                .arg("-c")
-                .arg("pid=\"$1\"; shift; kill -TERM \"$pid\" 2>/dev/null || true; sleep 10; exec \"$@\"")
-                .arg("_")
-                .arg(&pid)
-                .arg(exe)
-                .args(&args)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            let _ = cmd.spawn();
+        if let Err(err) = trigger_restart_dsd().await {
+            tracing::warn!("restart-dsd failed to schedule: {err}");
         }
     });
     Ok(ok_json(json!({ "ok": true, "message": "Stopping DSD; restarting in 10s" })))
@@ -2340,5 +2381,130 @@ mod tests {
         assert!(validate_hostname("a.-b").is_err());
         assert!(validate_hostname("a.b-").is_err());
         assert!(validate_hostname("-").is_err());
+    }
+
+    static PATH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Mock systemd-run/systemctl/setsid/sudo on PATH so reboot logic is
+    /// verifiable without ever rebooting the test host.
+    fn install_power_mocks(dir: &std::path::Path, systemd_run_exit: &str) -> (String, String) {
+        let log = dir.join("calls.log");
+        let scripts = [
+            ("systemd-run", format!("#!/bin/sh\necho \"systemd-run $*\" >> \"$DSD_TEST_LOG\"\nexit {systemd_run_exit}\n")),
+            ("systemctl", "#!/bin/sh\necho \"systemctl $*\" >> \"$DSD_TEST_LOG\"\nexit ${DSD_SYSTEMCTL_EXIT:-0}\n".into()),
+            ("setsid", "#!/bin/sh\necho \"setsid $*\" >> \"$DSD_TEST_LOG\"\n".into()),
+            ("sudo", "#!/bin/sh\n[ \"$1\" = \"-n\" ] && shift\necho \"sudo $*\" >> \"$DSD_TEST_LOG\"\nexec \"$@\"\n".into()),
+        ];
+        for (name, body) in scripts {
+            let p = dir.join(name);
+            std::fs::write(&p, body).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let orig = std::env::var("PATH").unwrap_or_default();
+        (format!("{}:{}", dir.display(), orig), log.to_string_lossy().into_owned())
+    }
+
+    #[tokio::test]
+    async fn reboot_uses_systemd_run_outside_dsd_cgroup() {
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dsd-power-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let (path, log) = install_power_mocks(&dir, "0");
+        std::env::set_var("PATH", &path);
+        std::env::set_var("DSD_TEST_LOG", &log);
+        let res = trigger_power_action("reboot").await;
+        std::env::set_var("PATH", &orig_path);
+        std::env::remove_var("DSD_TEST_LOG");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(res.is_ok(), "reboot scheduling failed: {res:?}");
+        assert!(calls.contains("--on-active=1s /bin/systemctl reboot"), "unexpected calls: {calls}");
+        assert!(calls.contains("--unit dsd-power-reboot-"), "unexpected calls: {calls}");
+        assert!(!calls.contains("setsid"), "fallback should not run: {calls}");
+    }
+
+    #[tokio::test]
+    async fn reboot_falls_back_to_detached_systemctl() {
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dsd-power-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let (path, log) = install_power_mocks(&dir, "1");
+        std::env::set_var("PATH", &path);
+        std::env::set_var("DSD_TEST_LOG", &log);
+        let res = trigger_power_action("poweroff").await;
+        // Detached fallback is spawned asynchronously; give the mock time to log.
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        std::env::set_var("PATH", &orig_path);
+        std::env::remove_var("DSD_TEST_LOG");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(res.is_ok(), "fallback failed: {res:?}");
+        assert!(calls.contains("setsid /bin/sh -c sleep 1; exec"), "unexpected calls: {calls}");
+        assert!(calls.contains("/bin/systemctl poweroff"), "unexpected calls: {calls}");
+    }
+
+    #[tokio::test]
+    async fn poweroff_uses_systemd_run_outside_dsd_cgroup() {
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dsd-power-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let (path, log) = install_power_mocks(&dir, "0");
+        std::env::set_var("PATH", &path);
+        std::env::set_var("DSD_TEST_LOG", &log);
+        let res = trigger_power_action("poweroff").await;
+        std::env::set_var("PATH", &orig_path);
+        std::env::remove_var("DSD_TEST_LOG");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(res.is_ok(), "poweroff scheduling failed: {res:?}");
+        assert!(calls.contains("--on-active=1s /bin/systemctl poweroff"), "unexpected calls: {calls}");
+        assert!(calls.contains("--unit dsd-power-poweroff-"), "unexpected calls: {calls}");
+        assert!(!calls.contains("setsid"), "fallback should not run: {calls}");
+    }
+
+    #[tokio::test]
+    async fn restart_dsd_delays_outside_cgroup() {
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dsd-power-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let (path, log) = install_power_mocks(&dir, "0");
+        std::env::set_var("PATH", &path);
+        std::env::set_var("DSD_TEST_LOG", &log);
+        let res = trigger_restart_dsd().await;
+        std::env::set_var("PATH", &orig_path);
+        std::env::remove_var("DSD_TEST_LOG");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(res.is_ok(), "restart-dsd scheduling failed: {res:?}");
+        assert!(calls.contains("systemctl is-active dsd.service"), "unexpected calls: {calls}");
+        assert!(calls.contains("--unit dsd-delayed-restart-"), "unexpected calls: {calls}");
+        assert!(calls.contains("systemctl stop dsd.service; sleep 10; systemctl start dsd.service"), "unexpected calls: {calls}");
+    }
+
+    #[tokio::test]
+    async fn restart_dsd_standalone_detaches() {
+        let _guard = PATH_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dsd-power-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let (path, log) = install_power_mocks(&dir, "0");
+        std::env::set_var("PATH", &path);
+        std::env::set_var("DSD_TEST_LOG", &log);
+        std::env::set_var("DSD_SYSTEMCTL_EXIT", "1");
+        let res = trigger_restart_dsd().await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        std::env::set_var("PATH", &orig_path);
+        std::env::remove_var("DSD_TEST_LOG");
+        std::env::remove_var("DSD_SYSTEMCTL_EXIT");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(res.is_ok(), "standalone restart failed: {res:?}");
+        assert!(calls.contains("setsid /bin/sh -c"), "unexpected calls: {calls}");
+        assert!(calls.contains("sleep 10; exec"), "unexpected calls: {calls}");
     }
 }
