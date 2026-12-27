@@ -914,8 +914,11 @@ pub fn normalize_stats(v: &Value, runtime_id: &str, id: &str) -> ContainerStats 
 
     let cpu_delta = cpu_total.saturating_sub(precpu_total) as f64;
     let sys_delta = sys_total.saturating_sub(presys_total) as f64;
-    let cpu_pct = if sys_delta > 0.0 && cpu_delta >= 0.0 {
+    let has_valid_precpu = precpu_total > 0 && presys_total > 0 && sys_delta > 0.0;
+    let cpu_pct = if has_valid_precpu && cpu_delta >= 0.0 {
         ((cpu_delta / sys_delta) * (online_cpus as f64) * 100.0).min(online_cpus as f64 * 100.0)
+    } else if let Some(podman_cpu) = v.pointer("/cpu_stats/cpu").and_then(|x| x.as_f64()).filter(|&n| n.is_finite() && n >= 0.0) {
+        podman_cpu.min(online_cpus as f64 * 100.0)
     } else {
         0.0
     };
@@ -971,6 +974,73 @@ pub fn normalize_stats(v: &Value, runtime_id: &str, id: &str) -> ContainerStats 
     }
 }
 
+fn refine_cpu_pct_with_sample(
+    samples: &std::sync::Mutex<HashMap<(String, String), (u64, std::time::Instant, f64)>>,
+    v: &Value,
+    engine: &str,
+    runtime_id: &str,
+    id: &str,
+    stats: &mut ContainerStats,
+) {
+    let cpu_total = v.pointer("/cpu_stats/cpu_usage/total_usage").and_then(|x| x.as_u64()).unwrap_or(0);
+    if cpu_total == 0 {
+        return;
+    }
+    let precpu_total = v.pointer("/precpu_stats/cpu_usage/total_usage").and_then(|x| x.as_u64()).unwrap_or(0);
+    let presys_total = v.pointer("/precpu_stats/system_cpu_usage").and_then(|x| x.as_u64()).unwrap_or(0);
+    let sys_total = v.pointer("/cpu_stats/system_cpu_usage").and_then(|x| x.as_u64()).unwrap_or(0);
+    let has_valid_precpu = precpu_total > 0 && presys_total > 0 && sys_total > presys_total;
+    let is_podman = engine.eq_ignore_ascii_case("podman") || v.pointer("/cpu_stats/cpu").is_some();
+
+    // Trust Docker's server-side delta when it actually populated precpu_stats.
+    if has_valid_precpu && !is_podman {
+        return;
+    }
+
+    let online_cpus = v
+        .pointer("/cpu_stats/online_cpus")
+        .and_then(|x| x.as_u64())
+        .filter(|&n| n > 0)
+        .or_else(|| {
+            v.pointer("/cpu_stats/cpu_usage/percpu_usage")
+                .and_then(|x| x.as_array())
+                .map(|a| a.len() as u64)
+                .filter(|&n| n > 0)
+        })
+        .unwrap_or(1);
+    let max_pct = online_cpus as f64 * 100.0;
+    let now = std::time::Instant::now();
+    let key = (runtime_id.to_string(), id.to_string());
+
+    let Ok(mut map) = samples.lock() else {
+        return;
+    };
+    match map.get(&key).copied() {
+        Some((prev_total, prev_at, prev_pct)) => {
+            if cpu_total < prev_total {
+                // Container restarted; reset baseline.
+                stats.cpu_pct = 0.0;
+                map.insert(key, (cpu_total, now, 0.0));
+                return;
+            }
+            let dt_ns = now.duration_since(prev_at).as_nanos();
+            if dt_ns < 200_000_000 {
+                // Rapid repeat poll: keep the last smoothed value and baseline.
+                stats.cpu_pct = prev_pct;
+                return;
+            }
+            let cpu_delta = cpu_total - prev_total;
+            let pct = ((cpu_delta as f64 / dt_ns as f64) * 100.0).clamp(0.0, max_pct);
+            let rounded = (pct * 100.0).round() / 100.0;
+            stats.cpu_pct = rounded;
+            map.insert(key, (cpu_total, now, rounded));
+        }
+        None => {
+            map.insert(key, (cpu_total, now, stats.cpu_pct));
+        }
+    }
+}
+
 pub async fn container_stats(state: &AppState, runtime_id: &str, id: &str) -> ApiResult<ContainerStats> {
     let rt = resolve_runtime(state, runtime_id).await?;
     let path = format!("/containers/{}/stats?stream=false&one-shot=1", enc(id));
@@ -984,24 +1054,28 @@ pub async fn container_stats(state: &AppState, runtime_id: &str, id: &str) -> Ap
         return Err(ApiErr::internal(format!("stats HTTP {status}: {}", String::from_utf8_lossy(&body))));
     }
     let v: Value = serde_json::from_slice(&body).map_err(|e| ApiErr::internal(e.to_string()))?;
-    Ok(normalize_stats(&v, runtime_id, id))
+    let mut stats = normalize_stats(&v, runtime_id, id);
+    refine_cpu_pct_with_sample(&state.container_cpu_samples, &v, &rt.engine, runtime_id, id, &mut stats);
+    Ok(stats)
 }
 
 /// Batched concurrent stats for all running containers across all available runtimes.
 pub async fn all_container_stats(state: &AppState) -> Vec<ContainerStats> {
     let (runtimes, containers, _) = list_containers_with_runtimes(state, false).await;
-    let sock_map: HashMap<String, String> = runtimes
+    let sock_map: HashMap<String, (String, String)> = runtimes
         .into_iter()
         .filter(|r| r.available)
-        .map(|r| (r.id, r.socket))
+        .map(|r| (r.id, (r.socket, r.engine)))
         .collect();
     let sem = Arc::new(Semaphore::new(16));
+    let samples = state.container_cpu_samples.clone();
     let futs = containers
         .into_iter()
         .filter(|c| c.state.eq_ignore_ascii_case("running"))
         .filter_map(|c| {
-            let sock = sock_map.get(&c.runtime_id)?.clone();
+            let (sock, engine) = sock_map.get(&c.runtime_id)?.clone();
             let sem = sem.clone();
+            let samples = samples.clone();
             Some(async move {
                 let _permit = sem.acquire_owned().await.ok()?;
                 let path = format!("/containers/{}/stats?stream=false&one-shot=1", enc(&c.id));
@@ -1010,7 +1084,9 @@ pub async fn all_container_stats(state: &AppState) -> Vec<ContainerStats> {
                     return None;
                 }
                 let v: Value = serde_json::from_slice(&body).ok()?;
-                Some(normalize_stats(&v, &c.runtime_id, &c.id))
+                let mut stats = normalize_stats(&v, &c.runtime_id, &c.id);
+                refine_cpu_pct_with_sample(&samples, &v, &engine, &c.runtime_id, &c.id, &mut stats);
+                Some(stats)
             })
         });
     join_all(futs).await.into_iter().flatten().collect()
@@ -1908,6 +1984,57 @@ mod tests {
         assert_eq!(s.blk_read_bytes, 1024);
         assert_eq!(s.blk_write_bytes, 2048);
         assert_eq!(s.pids, 12);
+    }
+
+    #[test]
+    fn stats_normalization_zero_precpu_does_not_inflate_cpu() {
+        // Podman rootless with one-shot=1 returns zeroed precpu_stats and a
+        // small non-host system_cpu_usage; dividing cumulative totals would
+        // falsely report ~153.5%.
+        let v = json!({
+            "read": "2026-12-27T12:35:59.929556805+01:00",
+            "preread": "0001-01-01T00:00:00Z",
+            "cpu_stats": {
+                "cpu_usage": { "total_usage": 752_032_757_000u64 },
+                "system_cpu_usage": 1_959_868_604_000u64,
+                "online_cpus": 4,
+                "cpu": 0
+            },
+            "precpu_stats": {
+                "cpu_usage": { "total_usage": 0 },
+                "cpu": 0
+            }
+        });
+        let s = normalize_stats(&v, "podman-rootless", "109248b7bd26");
+        assert_eq!(s.cpu_pct, 0.0);
+    }
+
+    #[test]
+    fn refine_cpu_pct_uses_wall_clock_delta_for_podman() {
+        let samples = std::sync::Mutex::new(HashMap::new());
+        let rt = "podman-rootless";
+        let id = "109248b7bd26";
+        let v1 = json!({
+            "cpu_stats": { "cpu_usage": { "total_usage": 752_000_000_000u64 }, "system_cpu_usage": 1_959_000_000_000u64, "online_cpus": 4, "cpu": 0 },
+            "precpu_stats": { "cpu_usage": { "total_usage": 0 }, "cpu": 0 }
+        });
+        let mut s1 = normalize_stats(&v1, rt, id);
+        refine_cpu_pct_with_sample(&samples, &v1, "podman", rt, id, &mut s1);
+        assert_eq!(s1.cpu_pct, 0.0);
+
+        // Simulate 1s elapsed and 20ms of CPU used -> 2.0% CPU (1 core = 100%).
+        {
+            let mut m = samples.lock().unwrap();
+            let entry = m.get_mut(&(rt.to_string(), id.to_string())).unwrap();
+            entry.1 = std::time::Instant::now() - Duration::from_secs(1);
+        }
+        let v2 = json!({
+            "cpu_stats": { "cpu_usage": { "total_usage": 752_020_000_000u64 }, "system_cpu_usage": 1_959_040_000_000u64, "online_cpus": 4, "cpu": 0 },
+            "precpu_stats": { "cpu_usage": { "total_usage": 0 }, "cpu": 0 }
+        });
+        let mut s2 = normalize_stats(&v2, rt, id);
+        refine_cpu_pct_with_sample(&samples, &v2, "podman", rt, id, &mut s2);
+        assert!((s2.cpu_pct - 2.0).abs() < 0.25, "expected ~2.0%, got {}", s2.cpu_pct);
     }
 
     #[test]

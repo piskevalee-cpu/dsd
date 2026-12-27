@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.51] - 2026-12-27
+### Fixed
+- **Inflated container CPU% on Podman and `one-shot=1` stats** (`backend/src/collectors/containers.rs`, `backend/src/state.rs`): `normalize_stats` no longer divides cumulative `total_usage` by cumulative `system_cpu_usage` when `precpu_stats` is zeroed, and `container_stats` / `all_container_stats` now track per-container previous CPU samples using wall-clock deltas so rootless Podman (whose `system_cpu_usage` delta does not match host CPU time) and Docker `one-shot=1` report accurate CPU percentages.
+
 ## [0.1.50] - 2026-12-24
 ### Added
 - **Touch-device mobile chrome detection** (`frontend/src/components/Layout.tsx`): mobile chrome (hidden top bar, bottom bar, right-side drawer) now activates only on `(pointer: coarse) and (hover: none)` so narrow laptop windows stay in desktop mode with an auto-collapsed icon rail.

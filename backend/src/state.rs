@@ -46,6 +46,10 @@ pub struct AppState {
     /// a shared mutex so clones of `AppState` (e.g. the router's copy) see
     /// updates made by tests holding another clone.
     pub test_sudo_password: Arc<std::sync::Mutex<Option<String>>>,
+    /// Previous container CPU sample per `(runtime_id, container_id)` for
+    /// accurate wall-clock delta calculation when `precpu_stats` is zeroed
+    /// (`one-shot=1`) or when Podman reports non-host `system_cpu_usage`.
+    pub container_cpu_samples: Arc<std::sync::Mutex<HashMap<(String, String), (u64, std::time::Instant, f64)>>>,
 }
 
 impl AppState {
@@ -87,6 +91,7 @@ impl AppState {
             host_updating: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             host_upgrade_status: Arc::new(tokio::sync::RwLock::new(HostUpgradeStatus::default())),
             test_sudo_password: Arc::new(std::sync::Mutex::new(None)),
+            container_cpu_samples: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
     }
 
